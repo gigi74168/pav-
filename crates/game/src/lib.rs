@@ -14,7 +14,7 @@ use pave_data::carte::Carte;
 use pave_data::graphe::Graphe;
 use pave_data::mobilier::CatalogueMobilier;
 use pave_render::{Camera, Lumiere, Renderer, rgba};
-use pave_sim::{DT, TICK_HZ, World, WorldParams};
+use pave_sim::{DT, EtatAgent, Manif, ParamsManif, TICK_HZ, World, WorldParams};
 use pave_ville::{SommetSol, Ville};
 use wasm_bindgen::prelude::*;
 use web_sys::HtmlCanvasElement;
@@ -24,14 +24,16 @@ pub(crate) static CARTE: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/carte
 /// Catalogue du mobilier urbain compilé au build depuis `data/mobilier.ron`.
 pub(crate) static MOBILIER: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/mobilier.bin"));
 
-/// Couleurs des groupes de la scène de test (syndicats, étudiants, collectifs, cortège de tête).
+/// Couleurs des groupes (syndicats, étudiants, collectifs, cortège de tête).
 const COULEURS: [u32; 4] = [
     rgba(214, 69, 58, 255),
     rgba(232, 178, 35, 255),
     rgba(58, 150, 92, 255),
     rgba(52, 52, 60, 255),
 ];
-/// Au plus 5 ticks rattrapés par image : évite la « spirale de la mort » sur appareil lent.
+const COULEUR_NASSE: u32 = rgba(168, 46, 176, 255);
+const COULEUR_DISPERSE: u32 = rgba(120, 174, 212, 255);
+/// Au plus 5 ticks rattrapés par image (× vitesse) : évite la « spirale de la mort ».
 const MAX_TICKS_PAR_IMAGE: u32 = 5;
 
 struct Etiquette {
@@ -49,6 +51,9 @@ pub struct Game {
     bornes: ([f32; 2], [f32; 2]),
     carte: Option<Carte>,
     editeur: Option<Editeur>,
+    manif: Option<Manif>,
+    manif_en_cours: bool,
+    vitesse_sim: f32,
     banc: Option<World>,
     etiquettes: Vec<Etiquette>,
     /// x, y (pixels CSS), opacité — lu directement par le JS dans la mémoire wasm.
@@ -119,9 +124,10 @@ impl Game {
     ) -> Result<Game, JsValue> {
         let perf = web_sys::window().and_then(|w| w.performance());
         let banc_mode = mode == "banc";
-        let mut renderer = Renderer::new(&canvas, if banc_mode { agents as usize } else { 1 })?;
+        let cap_agents = agents.max(1) as usize;
+        let mut renderer = Renderer::new(&canvas, cap_agents)?;
         let t0 = maintenant(&perf);
-        let (camera, bornes, carte, editeur, banc, etiquettes, immeubles) = if banc_mode {
+        let (camera, bornes, carte, editeur, manif, banc, etiquettes, immeubles) = if banc_mode {
             let params = WorldParams {
                 seed: graine as u64,
                 agents,
@@ -132,7 +138,7 @@ impl Game {
             let bornes = ([0.0, 0.0], [params.width, params.height]);
             let mut cam = Camera::vue_d_ensemble(bornes.0, bornes.1, renderer.aspect());
             cam.inclinaison = 0.0;
-            (cam, bornes, None, None, Some(w), Vec::new(), 0)
+            (cam, bornes, None, None, None, Some(w), Vec::new(), 0)
         } else {
             let carte =
                 Carte::depuis_binaire(CARTE).map_err(|e| JsValue::from_str(&e.to_string()))?;
@@ -145,6 +151,16 @@ impl Game {
             renderer.maj_mobilier(&mob);
             let cal = ed.construire_calque();
             renderer.maj_calque(&cal);
+            let mut manif = Manif::new(
+                ed.graphe.clone(),
+                &ed.etapes,
+                ParamsManif {
+                    graine: graine as u64,
+                    agents,
+                },
+            );
+            manif.maj_contraintes(ed.malus_aretes(), ed.largeur_effective());
+            ed.sale_sim = false;
             let etiquettes = ville
                 .etiquettes
                 .iter()
@@ -162,6 +178,7 @@ impl Game {
                 bornes,
                 Some(carte),
                 Some(ed),
+                Some(manif),
                 None,
                 etiquettes,
                 ville.immeubles.len() as u32,
@@ -176,6 +193,9 @@ impl Game {
             bornes,
             carte,
             editeur,
+            manif,
+            manif_en_cours: true,
+            vitesse_sim: 1.0,
             banc,
             etiquettes,
             ecran_etiquettes: vec![0.0; n_etiq * 3],
@@ -213,9 +233,17 @@ impl Game {
                 let c = ed.construire_calque();
                 self.renderer.maj_calque(&c);
             }
+            if ed.sale_sim {
+                if let Some(m) = &mut self.manif {
+                    m.maj_contraintes(ed.malus_aretes(), ed.largeur_effective());
+                    m.definir_parcours(&ed.etapes);
+                }
+                ed.sale_sim = false;
+            }
         }
         let t0 = maintenant(&self.perf);
         let mut alpha = 1.0f32;
+        let mut rayon_agent = 0.55f32;
         if let Some(w) = &mut self.banc {
             if !self.pause {
                 self.accu_s += dt;
@@ -240,11 +268,41 @@ impl Game {
                 let y = c.py[i] + (c.y[i] - c.py[i]) * alpha;
                 (x, y, COULEURS[c.group[i] as usize & 3])
             });
+        } else if let Some(m) = &mut self.manif {
+            if self.manif_en_cours {
+                self.accu_s += dt * self.vitesse_sim as f64;
+                let max_t = (MAX_TICKS_PAR_IMAGE as f32 * self.vitesse_sim).ceil() as u32;
+                let mut n = 0;
+                while self.accu_s >= DT as f64 && n < max_t {
+                    m.step();
+                    self.accu_s -= DT as f64;
+                    n += 1;
+                }
+                if n == max_t {
+                    self.accu_s = 0.0;
+                }
+                if n > 0 {
+                    self.sim_ms = (maintenant(&self.perf) - t0) / n as f64;
+                }
+                alpha = (self.accu_s / DT as f64) as f32;
+            }
+            // LOD de rendu (purement visuel, la simulation ne dépend jamais de la caméra).
+            rayon_agent = (0.85 + self.camera.distance * 0.0012).clamp(0.85, 4.4);
+            self.renderer.set_agents(m.len(), |i| {
+                let x = m.px[i] + (m.x[i] - m.px[i]) * alpha;
+                let y = m.py[i] + (m.y[i] - m.py[i]) * alpha;
+                let col = match m.etat[i] {
+                    EtatAgent::Nasse => COULEUR_NASSE,
+                    EtatAgent::Disperse => COULEUR_DISPERSE,
+                    _ => COULEURS[m.groupe[i] as usize & 3],
+                };
+                (x, y, col)
+            });
         }
         let t1 = maintenant(&self.perf);
         let lum = Lumiere::a_heure(self.heure);
         self.renderer
-            .draw(&self.camera, &lum, self.temps as f32, 0.55);
+            .draw(&self.camera, &lum, self.temps as f32, rayon_agent);
         self.projeter_etiquettes();
         self.rendu_ms = maintenant(&self.perf) - t1;
     }
@@ -539,6 +597,59 @@ impl Game {
         self.ecran_etiquettes.as_ptr()
     }
 
+    // ------------------------------------------------------------ foule sur carte (étape 4)
+
+    pub fn manif_en_cours(&self) -> bool {
+        self.manif_en_cours
+    }
+    pub fn set_manif_en_cours(&mut self, v: bool) {
+        self.manif_en_cours = v;
+    }
+    pub fn set_vitesse_sim(&mut self, v: f32) {
+        self.vitesse_sim = v.clamp(0.5, 8.0);
+    }
+    pub fn vitesse_sim(&self) -> f32 {
+        self.vitesse_sim
+    }
+    pub fn manif_reinitialiser(&mut self) {
+        if let (Some(ed), Some(m)) = (&self.editeur, &mut self.manif) {
+            m.definir_parcours(&ed.etapes);
+            m.maj_contraintes(ed.malus_aretes(), ed.largeur_effective());
+            m.reinitialiser_positions();
+        }
+    }
+    pub fn manif_disperser_cible(&mut self) {
+        if let Some(m) = &mut self.manif {
+            m.disperser_zone(self.camera.cible, 160.0);
+        }
+    }
+    pub fn manif_en_marche(&self) -> u32 {
+        self.manif.as_ref().map_or(0, |m| m.stats.en_marche)
+    }
+    pub fn manif_ralentis(&self) -> u32 {
+        self.manif
+            .as_ref()
+            .map_or(0, |m| m.stats.ralentis + m.stats.bouchon)
+    }
+    pub fn manif_bouchon(&self) -> u32 {
+        self.manif.as_ref().map_or(0, |m| m.stats.bouchon)
+    }
+    pub fn manif_nasse(&self) -> u32 {
+        self.manif.as_ref().map_or(0, |m| m.stats.nasse)
+    }
+    pub fn manif_disperses(&self) -> u32 {
+        self.manif.as_ref().map_or(0, |m| m.stats.disperses)
+    }
+    pub fn manif_arrives(&self) -> u32 {
+        self.manif.as_ref().map_or(0, |m| m.stats.arrives)
+    }
+    pub fn manif_etirement_m(&self) -> f32 {
+        self.manif.as_ref().map_or(0.0, |m| m.stats.etirement_m)
+    }
+    pub fn manif_avancee_pct(&self) -> f32 {
+        self.manif.as_ref().map_or(0.0, |m| m.stats.avancee_pct)
+    }
+
     // ------------------------------------------------------------ mesures
 
     pub fn set_pause(&mut self, pause: bool) {
@@ -560,10 +671,15 @@ impl Game {
         self.generation_ms
     }
     pub fn tick(&self) -> u32 {
-        self.banc.as_ref().map_or(0, |w| w.tick())
+        self.banc
+            .as_ref()
+            .map_or_else(|| self.manif.as_ref().map_or(0, |m| m.tick()), |w| w.tick())
     }
     pub fn agents(&self) -> u32 {
-        self.banc.as_ref().map_or(0, |w| w.crowd().len() as u32)
+        self.banc.as_ref().map_or_else(
+            || self.manif.as_ref().map_or(0, |m| m.len() as u32),
+            |w| w.crowd().len() as u32,
+        )
     }
     pub fn immeubles(&self) -> u32 {
         self.immeubles
@@ -576,7 +692,11 @@ impl Game {
     }
     /// Empreinte de l'état de la simulation (hexadécimal), pour vérifier le déterminisme.
     pub fn empreinte(&self) -> String {
-        format!("{:016x}", self.banc.as_ref().map_or(0, |w| w.state_hash()))
+        let h = self.banc.as_ref().map_or_else(
+            || self.manif.as_ref().map_or(0, |m| m.empreinte()),
+            |w| w.state_hash(),
+        );
+        format!("{h:016x}")
     }
 }
 
@@ -605,6 +725,28 @@ pub fn sonde_determinisme(graine: u32, agents: u32, ticks: u32) -> String {
         w.step();
     }
     format!("{:016x}", w.state_hash())
+}
+
+/// Sonde de déterminisme de la foule sur graphe (étape 4) : vérifié natif = wasm.
+#[wasm_bindgen]
+pub fn sonde_manif(graine: u32, agents: u32, ticks: u32) -> String {
+    let carte = Carte::depuis_binaire(CARTE).expect("carte compilée");
+    let g = Graphe::depuis_carte(&carte);
+    let rep = g.noeud_du_lieu(&carte, "republique").unwrap();
+    let bas = g.noeud_du_lieu(&carte, "bastille").unwrap();
+    let nat = g.noeud_du_lieu(&carte, "nation").unwrap();
+    let mut m = Manif::new(
+        g,
+        &[rep, bas, nat],
+        ParamsManif {
+            graine: graine as u64,
+            agents,
+        },
+    );
+    for _ in 0..ticks {
+        m.step();
+    }
+    format!("{:016x}", m.empreinte())
 }
 
 /// Empreinte de la ville générée (wasm = natif ? la ville est déterministe aussi).
@@ -667,6 +809,15 @@ mod tests {
         assert_eq!(
             empreinte_graphe_mobilier(),
             include_str!("../../../scripts/golden-graphe.txt").trim()
+        );
+    }
+
+    /// Empreinte de référence de la foule par champs de flux : identique en natif et dans le wasm.
+    #[test]
+    fn manif_golden() {
+        assert_eq!(
+            sonde_manif(12345, 2000, 100),
+            include_str!("../../../scripts/golden-manif.txt").trim()
         );
     }
 }

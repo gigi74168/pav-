@@ -215,10 +215,17 @@ async function demarrer() {
   $('calque-sensibles').addEventListener('change', (e) => jeu.set_voir_sensibles(e.target.checked));
   $('preset-parcours').addEventListener('change', (e) => {
     jeu.charger_parcours_preset(e.target.value);
+    jeu.manif_reinitialiser();
     majUiTactique();
   });
   $('btn-inverser').addEventListener('click', () => { jeu.inverser_parcours(); majUiTactique(); });
   $('btn-effacer').addEventListener('click', () => { jeu.effacer_parcours(); majUiTactique(); });
+  $('btn-manif-toggle').addEventListener('click', () => {
+    jeu.set_manif_en_cours(!jeu.manif_en_cours());
+    $('btn-manif-toggle').textContent = jeu.manif_en_cours() ? '⏸ Pause' : '▶ Reprendre';
+  });
+  $('vitesse-sim').addEventListener('change', (e) => jeu.set_vitesse_sim(parseFloat(e.target.value)));
+  $('btn-manif-reset').addEventListener('click', () => jeu.manif_reinitialiser());
   $('mob-fermer').addEventListener('click', () => { jeu.deselectionner(); majUiTactique(); });
   document.querySelectorAll('[data-mob]').forEach((b) => b.addEventListener('click', () => {
     jeu.action_selection(b.dataset.mob);
@@ -304,6 +311,12 @@ async function demarrer() {
       $('m-agents').textContent = jeu.agents().toLocaleString('fr-FR');
       $('m-sim').textContent = stats.simMoy.toFixed(2) + ' ms';
       $('m-tick').textContent = jeu.tick();
+      if (mode === 'carte') {
+        $('c-marche').textContent = jeu.manif_en_marche().toLocaleString('fr-FR');
+        $('c-ralenti').textContent = (jeu.manif_ralentis() + jeu.manif_nasse()).toLocaleString('fr-FR');
+        $('c-etire').textContent = formatDist(jeu.manif_etirement_m());
+        $('c-avance').textContent = Math.round(jeu.manif_avancee_pct()) + ' %';
+      }
       if ($('heure-auto').checked) { curseur.value = String(jeu.heure()); majHeure(); }
       stats.images = 0; stats.sim = 0; stats.rendu = 0; stats.debut = t;
     }

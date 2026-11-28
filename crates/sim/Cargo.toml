@@ -8,3 +8,7 @@ repository.workspace = true
 rust-version.workspace = true
 
 [dependencies]
+pave-data.workspace = true
+
+[dev-dependencies]
+pave-data = { workspace = true, features = ["source"] }

@@ -43,25 +43,22 @@ Cahier des charges complet : voir l'historique de la conversation d'origine et l
 - `cargo run --release -p pave-ville --example apercu > v.txt && python3 scripts/apercu_ville.py v.txt v.png`
 
 ## Mesures actuelles
-- Téléchargement total ≈ 126 Ko brotli (wasm ≈ 89 Ko, colle web ≈ 14 Ko) — budget 5 Mo.
-- Sim : 0,83 ms/tick pour 5 000 agents (natif), budget 4 ms.
-- Ville : ~56 000 immeubles, ~7 200 arbres, ~313 éléments de mobilier urbain, 10 appels de dessin en vue d'ensemble.
+- Téléchargement total ≈ 134 Ko brotli (wasm ≈ 96 Ko, colle web ≈ 15 Ko) — budget 5 Mo.
+- Sim : 0,83 ms/tick pour 5 000 agents (natif) ; foule sur graphe des rues par champs de flux < 2 ms/tick (budget 4 ms).
+- Ville : ~56 000 immeubles, ~7 200 arbres, ~313 éléments de mobilier urbain, 11 appels de dessin en vue d'ensemble (avec 5 000 manifestants).
 
 ## CI (GitHub Actions)
-`ci.yml` : fmt, clippy natif+wasm, tests, déterminisme (sim + ville + graphe/mobilier), budget de taille, test Chromium via le lanceur (`carte` et `banc:5000`, échec sur warnings WebGL),
-benchmarks (alerte > +10 % via cache), déploiement Pages sur `main`. `release.yml` : lanceurs
-Windows/macOS/Linux sur tag `v*`.
-⚠️ **GitHub Pages doit être activé à la main** : Settings → Pages → Source : « GitHub Actions ».
-Les actions (checkout v5, upload-artifact v4…) pourraient passer à leurs dernières versions (Node 20 déprécié).
+`ci.yml` : fmt, clippy natif+wasm, tests, déterminisme (sim + ville + graphe/mobilier + foule sur graphe), budget de taille, test Chromium via le lanceur (`carte` et `banc:5000`, échec sur warnings WebGL),
+benchmarks, déploiement Pages sur `main`. `release.yml` : lanceurs Windows/macOS/Linux + `pave-web.zip` sur `main` (`derniere`) et sur tag `v*`.
 
 ## État d'avancement
-- ✅ Étape 1 : fondations (fusionnée).
-- ✅ Étape 2 : carte + Paris procédural + caméra — corrigé et vérifié visuellement (cause du bug d'affichage : les tampons d'indices étaient créés sur `ARRAY_BUFFER` au lieu de `ELEMENT_ARRAY_BUFFER`, ce qui déclenchait un `GL_INVALID_OPERATION` WebGL2 sur chaque dessin d'immeubles/arbres/monuments ; gabarit d'ombre aligné sur 30 indices ; `fumee.mjs` détecte désormais aussi les warnings WebGL).
-- ✅ Étape 3 : graphe planaire des rues (largeurs, capacités, ponts, goulets, zones sensibles), mobilier urbain interactif en données (`data/mobilier.ron` : barrières Vauban, chantiers, bennes, terrasses, vélos, kiosques) avec maillage 3D et impact en direct sur le routage, éditeur de parcours (clic/tap, glisser jalon ou ruban, parcours types, analyse de distance/goulets/ponts/zones sensibles/durée). Déterminisme natif = wasm vérifié (`scripts/golden-graphe.txt`).
-- ⏳ Étapes 4 à 11 : foule par champs de flux ;
-  police + IA ; tension/opinion/médias/groupes ; événements/objectifs/Métro/Fausses pistes ;
+- ✅ Étape 1 : fondations.
+- ✅ Étape 2 : carte + Paris procédural + caméra (corrigé et vérifié visuellement).
+- ✅ Étape 3 : graphe planaire des rues, mobilier urbain interactif (`data/mobilier.ron`), éditeur de parcours souris/tactile.
+- ✅ Étape 4 : simulation de foule par champs de flux en cache + recalcul étalé (`crates/sim/src/flux.rs`, `hash_grid.rs`, `manif.rs`), 5 000 agents sur le graphe des rues, bouchons, étirement, nasses, dispersion, LOD sim indépendant de la caméra, LOD de rendu adaptatif. Déterminisme natif = wasm vérifié (`scripts/golden-manif.txt`).
+- ⏳ Étapes 5 à 11 : police + IA ; tension/opinion/médias/groupes ; événements/objectifs/Métro/Fausses pistes ;
   modes de jeu + bilan ; replay + export MP4 ; optimisation/qualité adaptative ; équilibrage/finitions.
-  Une issue GitHub par étape (#5 à #12).
+  Une issue GitHub par étape (#6 à #12).
 
 ## Règles à garder
 Pas de Tour Eiffel ni monuments purement touristiques ; groupes radicaux fictifs uniquement (définis en

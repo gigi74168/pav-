@@ -394,6 +394,9 @@ version = "0.1.0"
 [[package]]
 name = "pave-sim"
 version = "0.1.0"
+dependencies = [
+ "pave-data",
+]
 
 [[package]]
 name = "pave-ville"

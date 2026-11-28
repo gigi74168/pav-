@@ -34,3 +34,12 @@ if (graphe !== grapheAttendu) {
   process.exit(1);
 }
 console.log('OK : graphe et mobilier wasm et natif identiques au bit près.');
+
+const manifAttendue = readFileSync(new URL('./golden-manif.txt', import.meta.url), 'utf8').trim();
+const manif = mod.sonde_manif(12345, 2000, 100);
+console.log(`empreinte manif wasm : ${manif}  (référence native : ${manifAttendue})`);
+if (manif !== manifAttendue) {
+  console.error('ÉCHEC : la foule sur graphe wasm diffère du natif !');
+  process.exit(1);
+}
+console.log('OK : foule sur graphe wasm et natif identiques au bit près.');

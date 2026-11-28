@@ -5,8 +5,9 @@ dans le navigateur. On organise (ou on encadre) une manif sauvage, puis on regar
 pilote — son déroulement en temps réel. Le jeu ne prend pas parti : il simule, avec un peu
 d'humour.
 
-> 🚧 **État : étape 3 sur 11** (mini-Paris haussmannien 3D, graphe des rues, mobilier urbain
-> interactif et éditeur de parcours). Le banc d'essai de la foule reste accessible via `?mode=banc`.
+> 🚧 **État : étape 4 sur 11** (mini-Paris haussmannien 3D, graphe des rues, mobilier urbain
+> interactif, éditeur de parcours et simulation de foule de 5 000 manifestants par champs de flux).
+> Le banc d'essai reste accessible via `?mode=banc`.
 
 ## ▶️ Jouer (sans rien compiler)
 
@@ -22,9 +23,9 @@ s'affiche.
 
 ## 📊 Budgets de performance
 
-| Budget | Cible | Mesure actuelle (étape 3) |
+| Budget | Cible | Mesure actuelle (étape 4) |
 |---|---|---|
-| Téléchargement initial (brotli) | < 5 Mo | **≈ 126 Ko** (wasm 89 Ko) |
+| Téléchargement initial (brotli) | < 5 Mo | **≈ 134 Ko** (wasm 96 Ko) |
 | Simulation, 5 000 agents | ≤ 4 ms/tick | **0,83 ms** (natif) · ~0,9 ms (wasm, Chromium) |
 | Simulation, 10 000 agents | — | 1,9 ms (natif) |
 | Rendu, préparation CPU par image | — | ~0,1 ms pour 5 000 agents |

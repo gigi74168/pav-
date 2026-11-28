@@ -82,6 +82,10 @@ html, body {
 .alerte-info { background: rgba(218, 124, 28, .15); color: #7a4208; }
 .actions-parcours { margin: 6px 0 0; }
 .actions-parcours button { flex: 1; min-height: 32px; padding: 4px 8px; font-size: .86rem; }
+.actions-cortege { margin: 0 0 6px; gap: 6px; }
+.actions-cortege button, .actions-cortege select { min-height: 32px; padding: 4px 8px; font-size: .86rem; }
+#btn-manif-toggle { flex: 1; }
+.legende-groupes { margin-bottom: 0; }
 .fiche {
   margin-top: 10px; padding: 8px 10px; border-radius: 8px;
   background: #fff; border: 1px solid rgba(47,58,74,.25);

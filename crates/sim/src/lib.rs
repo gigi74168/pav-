@@ -15,11 +15,15 @@
 //! Un test (`golden`) et la CI comparent l'empreinte de l'état entre natif et wasm.
 
 pub mod crowd;
+pub mod flux;
 pub mod grid;
 pub mod hash;
+pub mod hash_grid;
+pub mod manif;
 pub mod rng;
 pub mod world;
 
+pub use manif::{EtatAgent, Manif, ParamsManif, StatsManif};
 pub use world::{World, WorldParams};
 
 /// Fréquence de la simulation (ticks par seconde).
