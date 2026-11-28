@@ -229,11 +229,64 @@ async function demarrer() {
   $('choix-camp').addEventListener('change', (e) => {
     jeu.set_camp(e.target.value);
     $('actions-police').hidden = e.target.value !== 'police';
+    majObjectifs();
   });
   $('choix-difficulte').addEventListener('change', (e) => jeu.set_difficulte(e.target.value));
   $('choix-doctrine').addEventListener('change', (e) => jeu.set_doctrine(e.target.value));
   $('btn-ordre-police').addEventListener('click', () => jeu.deployer_barrage_cible());
   $('btn-reserve').addEventListener('click', () => jeu.engager_reserve_cible());
+  let mediaIdx = 0;
+  let mediaTick = 0;
+  const majObjectifs = () => {
+    if (mode !== 'carte') return;
+    $('choix-scenario').value = jeu.scenario_id();
+    const camp = jeu.camp();
+    $('texte-objectifs').textContent = camp === 'police'
+      ? `Objectif Police : ${jeu.scenario_objectif_police()}`
+      : `Objectif : ${jeu.scenario_objectif_manif()}`;
+    $('btn-metro').textContent = camp === 'police' ? '🚇 Fermer/Ouvrir station' : '🚇 Renfort Métro';
+  };
+  $('choix-scenario').addEventListener('change', (e) => {
+    jeu.set_scenario(e.target.value);
+    majObjectifs();
+    majUiTactique();
+  });
+  $('tolerance-rad').addEventListener('input', (e) => {
+    const v = parseFloat(e.target.value);
+    jeu.set_tolerance_radicaux(v);
+    $('tol-val').textContent = Math.round(v * 100) + ' %';
+  });
+  $('opt-metro').addEventListener('change', (e) => {
+    jeu.set_option_metro(e.target.checked);
+    $('btn-metro').disabled = !e.target.checked;
+  });
+  $('opt-fausse-piste').addEventListener('change', (e) => {
+    jeu.set_option_fausses_pistes(e.target.checked);
+    $('btn-fausse-piste').disabled = !e.target.checked;
+  });
+  $('btn-metro').addEventListener('click', () => {
+    if (jeu.camp() === 'police') {
+      const msg = jeu.metro_basculer_cible();
+      $('retour-action').textContent = msg || 'Aucune station proche.';
+    } else {
+      const n = jeu.metro_renfort_cible();
+      $('retour-action').textContent = n > 0 ? `+${n} manifestants sortent du métro !` : 'Station fermée ou en recharge.';
+    }
+  });
+  $('btn-fausse-piste').addEventListener('click', () => {
+    const ok = jeu.declencher_fausse_piste_cible();
+    $('retour-action').textContent = ok
+      ? '🎭 Fausse piste active : la police détourne ses unités !'
+      : `Fausse piste indisponible (${jeu.fausse_piste_cooldown_s()} s).`;
+  });
+  $('bandeau-une').addEventListener('click', () => {
+    const nMed = jeu.nb_medias();
+    if (nMed > 0) {
+      mediaIdx = (mediaIdx + 1) % nMed;
+      $('une-journal').textContent = jeu.media_nom(mediaIdx);
+      $('une-texte').textContent = jeu.media_une(mediaIdx);
+    }
+  });
   $('mob-fermer').addEventListener('click', () => { jeu.deselectionner(); majUiTactique(); });
   document.querySelectorAll('[data-mob]').forEach((b) => b.addEventListener('click', () => {
     jeu.action_selection(b.dataset.mob);
@@ -244,6 +297,7 @@ async function demarrer() {
     $('legende-reseau').hidden = false;
     jeu.set_voir_reseau(true);
   }
+  majObjectifs();
   majUiTactique();
 
   // ---- Heure
@@ -330,6 +384,26 @@ async function demarrer() {
           : `${jeu.police_couverture_pct()} %`;
         $('pol-radio').textContent = jeu.police_saturation_radio_pct() + ' %';
         $('pol-mobile').textContent = jeu.police_saturation_mobile_pct() + ' %';
+        const op = Math.round(jeu.societe_opinion());
+        $('soc-opinion').textContent = (op > 0 ? '+' : '') + op;
+        $('curseur-opinion').style.left = `${((op + 100) * 0.5).toFixed(1)}%`;
+        $('soc-indecis').textContent = Math.round(jeu.societe_indecis());
+        const tens = Math.round(jeu.societe_tension());
+        $('soc-tension').textContent = tens;
+        $('rempl-tension').style.width = `${tens}%`;
+        const nMed = jeu.nb_medias();
+        if (nMed > 0) {
+          if (++mediaTick % 12 === 0) mediaIdx = (mediaIdx + 1) % nMed;
+          $('une-journal').textContent = jeu.media_nom(mediaIdx);
+          $('une-texte').textContent = jeu.media_une(mediaIdx);
+        }
+        const evNom = jeu.evenement_nom();
+        $('alerte-evenement').hidden = !evNom;
+        if (evNom) {
+          $('ev-nom').textContent = `⚡ ${evNom} —`;
+          $('ev-desc').textContent = jeu.evenement_description();
+          $('ev-chrono').textContent = `(${jeu.evenement_secondes()} s)`;
+        }
       }
       if ($('heure-auto').checked) { curseur.value = String(jeu.heure()); majHeure(); }
       stats.images = 0; stats.sim = 0; stats.rendu = 0; stats.debut = t;

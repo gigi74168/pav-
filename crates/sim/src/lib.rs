@@ -22,10 +22,14 @@ pub mod hash_grid;
 pub mod manif;
 pub mod police;
 pub mod rng;
+pub mod societe;
 pub mod world;
 
 pub use manif::{EtatAgent, Manif, ParamsManif, StatsManif};
 pub use police::{Camp, DispositifPolice, GenreRenseignement, Posture, StatsPolice, UnitePolice};
+pub use societe::{
+    EvenementActif, Journaliste, MoteurSociete, StationMetro, StatsSociete, TypeUne,
+};
 pub use world::{World, WorldParams};
 
 /// Fréquence de la simulation (ticks par seconde).

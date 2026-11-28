@@ -41,4 +41,13 @@ fn main() {
         Err(e) => panic!("\n\nErreur dans les données du jeu : {e}\n\n"),
     };
     std::fs::write(out.join("police.bin"), police.en_binaire()).unwrap();
+
+    let chemin = racine.join("societe.ron");
+    println!("cargo:rerun-if-changed={}", chemin.display());
+    let texte = std::fs::read_to_string(&chemin).expect("lecture de data/societe.ron");
+    let societe = match pave_data::societe::CatalogueSociete::depuis_ron(&texte) {
+        Ok(s) => s,
+        Err(e) => panic!("\n\nErreur dans les données du jeu : {e}\n\n"),
+    };
+    std::fs::write(out.join("societe.bin"), societe.en_binaire()).unwrap();
 }

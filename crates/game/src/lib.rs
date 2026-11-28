@@ -14,10 +14,11 @@ use pave_data::carte::Carte;
 use pave_data::graphe::Graphe;
 use pave_data::mobilier::CatalogueMobilier;
 use pave_data::police::{CataloguePolice, Difficulte, Doctrine, GenreUnite};
+use pave_data::societe::CatalogueSociete;
 use pave_render::{Camera, Lumiere, Renderer, rgba};
 use pave_sim::{
-    Camp, DT, DispositifPolice, EtatAgent, GenreRenseignement, Manif, ParamsManif, Posture,
-    TICK_HZ, World, WorldParams,
+    Camp, DT, DispositifPolice, EtatAgent, GenreRenseignement, Manif, MoteurSociete, ParamsManif,
+    Posture, TICK_HZ, World, WorldParams,
 };
 use pave_ville::{Maillage, Repere, SommetSol, Ville};
 use wasm_bindgen::prelude::*;
@@ -29,6 +30,8 @@ pub(crate) static CARTE: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/carte
 pub(crate) static MOBILIER: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/mobilier.bin"));
 /// Paramètres policiers et difficultés compilés au build depuis `data/police.ron`.
 pub(crate) static POLICE: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/police.bin"));
+/// Données sociétales, médias, radicaux fictifs, événements et scénarios (`data/societe.ron`).
+pub(crate) static SOCIETE: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/societe.bin"));
 
 /// Couleurs des groupes (syndicats, étudiants, collectifs, cortège de tête).
 const COULEURS: [u32; 4] = [
@@ -59,6 +62,8 @@ pub struct Game {
     editeur: Option<Editeur>,
     manif: Option<Manif>,
     police: Option<DispositifPolice>,
+    societe: Option<MoteurSociete>,
+    graine: u64,
     camp: Camp,
     unite_sel: Option<u32>,
     posture_ordre: Posture,
@@ -138,7 +143,7 @@ impl Game {
         let cap_agents = agents.max(1) as usize;
         let mut renderer = Renderer::new(&canvas, cap_agents)?;
         let t0 = maintenant(&perf);
-        let (camera, bornes, carte, editeur, manif, police, banc, etiquettes, immeubles) =
+        let (camera, bornes, carte, editeur, manif, police, societe, banc, etiquettes, immeubles) =
             if banc_mode {
                 let params = WorldParams {
                     seed: graine as u64,
@@ -150,13 +155,26 @@ impl Game {
                 let bornes = ([0.0, 0.0], [params.width, params.height]);
                 let mut cam = Camera::vue_d_ensemble(bornes.0, bornes.1, renderer.aspect());
                 cam.inclinaison = 0.0;
-                (cam, bornes, None, None, None, None, Some(w), Vec::new(), 0)
+                (
+                    cam,
+                    bornes,
+                    None,
+                    None,
+                    None,
+                    None,
+                    None,
+                    Some(w),
+                    Vec::new(),
+                    0,
+                )
             } else {
                 let carte =
                     Carte::depuis_binaire(CARTE).map_err(|e| JsValue::from_str(&e.to_string()))?;
                 let catalogue = CatalogueMobilier::depuis_binaire(MOBILIER)
                     .map_err(|e| JsValue::from_str(&e.to_string()))?;
                 let cat_police = CataloguePolice::depuis_binaire(POLICE)
+                    .map_err(|e| JsValue::from_str(&e.to_string()))?;
+                let cat_societe = CatalogueSociete::depuis_binaire(SOCIETE)
                     .map_err(|e| JsValue::from_str(&e.to_string()))?;
                 let ville = Ville::generer(&carte);
                 renderer.charger_ville(&ville)?;
@@ -182,6 +200,7 @@ impl Game {
                     graine as u64,
                 );
                 police.maj_contraintes_base(ed.malus_aretes(), ed.largeur_effective());
+                let societe = MoteurSociete::new(&carte, &ed.graphe, cat_societe, graine as u64);
                 ed.sale_sim = false;
                 let etiquettes = ville
                     .etiquettes
@@ -202,6 +221,7 @@ impl Game {
                     Some(ed),
                     Some(manif),
                     Some(police),
+                    Some(societe),
                     None,
                     etiquettes,
                     ville.immeubles.len() as u32,
@@ -218,6 +238,8 @@ impl Game {
             editeur,
             manif,
             police,
+            societe,
+            graine: graine as u64,
             camp: Camp::Spectateur,
             unite_sel: None,
             posture_ordre: Posture::Barrage,
@@ -311,6 +333,9 @@ impl Game {
                         p.step(m, ia_police, ia_manif);
                     }
                     m.step();
+                    if let (Some(s), Some(p)) = (&mut self.societe, &mut self.police) {
+                        s.step(m, p);
+                    }
                     self.accu_s -= DT as f64;
                     n += 1;
                 }
@@ -322,10 +347,11 @@ impl Game {
                 }
                 alpha = (self.accu_s / DT as f64) as f32;
             }
-            // Maillage 3D des unités policières, véhicules et drones (brouillard respecté).
+            // Maillage 3D des unités policières, véhicules, drones, journalistes et leurre.
             if let Some(p) = &self.police {
                 construire_maillage_police(
                     p,
+                    self.societe.as_ref(),
                     self.camp,
                     self.unite_sel,
                     self.temps as f32,
@@ -672,6 +698,10 @@ impl Game {
             if let Some(p) = &mut self.police {
                 p.deployer_initial(&ed.graphe);
                 p.maj_contraintes_base(ed.malus_aretes(), ed.largeur_effective());
+                p.set_leurre_front(None);
+            }
+            if let Some(s) = &mut self.societe {
+                s.reinitialiser(self.graine);
             }
         }
     }
@@ -800,6 +830,196 @@ impl Game {
         self.police.as_ref().map_or(0, |p| p.stats.unites_reperees)
     }
 
+    // ------------------------------------------------------------ société, médias, événements & options (étapes 6-7)
+
+    pub fn societe_tension(&self) -> f32 {
+        self.societe
+            .as_ref()
+            .map_or(0.0, |s| s.stats.tension_globale)
+    }
+    pub fn societe_opinion(&self) -> f32 {
+        self.societe.as_ref().map_or(0.0, |s| s.stats.opinion)
+    }
+    pub fn societe_indecis(&self) -> f32 {
+        self.societe.as_ref().map_or(0.0, |s| s.stats.indecis)
+    }
+    pub fn societe_radicaux(&self) -> f32 {
+        self.societe
+            .as_ref()
+            .map_or(0.0, |s| s.stats.activite_radicale)
+    }
+    pub fn societe_score_manif(&self) -> f32 {
+        self.societe.as_ref().map_or(50.0, |s| s.stats.score_manif)
+    }
+    pub fn societe_score_police(&self) -> f32 {
+        self.societe.as_ref().map_or(50.0, |s| s.stats.score_police)
+    }
+    pub fn societe_objectif_manif_ok(&self) -> bool {
+        self.societe
+            .as_ref()
+            .is_some_and(|s| s.stats.objectif_manif_atteint)
+    }
+    pub fn societe_objectif_police_ok(&self) -> bool {
+        self.societe
+            .as_ref()
+            .is_some_and(|s| s.stats.objectif_police_atteint)
+    }
+    pub fn set_tolerance_radicaux(&mut self, tol: f32) {
+        if let Some(s) = &mut self.societe {
+            s.set_tolerance_radicaux(tol);
+        }
+    }
+    pub fn tolerance_radicaux(&self) -> f32 {
+        self.societe.as_ref().map_or(0.5, |s| s.tolerance_radicaux)
+    }
+    pub fn nb_medias(&self) -> u32 {
+        self.societe
+            .as_ref()
+            .map_or(0, |s| s.catalogue.medias.len() as u32)
+    }
+    pub fn media_nom(&self, idx: u32) -> String {
+        self.societe
+            .as_ref()
+            .and_then(|s| s.une_media(idx as usize))
+            .map_or_else(String::new, |(nom, _)| nom.to_string())
+    }
+    pub fn media_une(&self, idx: u32) -> String {
+        self.societe
+            .as_ref()
+            .and_then(|s| s.une_media(idx as usize))
+            .map_or_else(String::new, |(_, une)| une.to_string())
+    }
+    pub fn evenement_nom(&self) -> String {
+        self.societe
+            .as_ref()
+            .and_then(|s| {
+                s.evenement_actif
+                    .map(|e| s.catalogue.evenements[e.idx].nom.clone())
+            })
+            .unwrap_or_default()
+    }
+    pub fn evenement_description(&self) -> String {
+        self.societe
+            .as_ref()
+            .and_then(|s| {
+                s.evenement_actif
+                    .map(|e| s.catalogue.evenements[e.idx].description.clone())
+            })
+            .unwrap_or_default()
+    }
+    pub fn evenement_secondes(&self) -> u32 {
+        self.societe
+            .as_ref()
+            .and_then(|s| s.evenement_actif.map(|e| e.ticks_restants / TICK_HZ))
+            .unwrap_or(0)
+    }
+    pub fn set_scenario(&mut self, id: &str) {
+        let preset = if let Some(s) = &mut self.societe {
+            if s.set_scenario_par_id(id) {
+                Some(s.scenario().preset_parcours.clone())
+            } else {
+                None
+            }
+        } else {
+            None
+        };
+        if let Some(p) = preset {
+            self.charger_parcours_preset(&p);
+            self.manif_reinitialiser();
+        }
+    }
+    pub fn scenario_id(&self) -> String {
+        self.societe
+            .as_ref()
+            .map_or_else(String::new, |s| s.scenario().id.clone())
+    }
+    pub fn scenario_nom(&self) -> String {
+        self.societe
+            .as_ref()
+            .map_or_else(String::new, |s| s.scenario().nom.clone())
+    }
+    pub fn scenario_objectif_manif(&self) -> String {
+        self.societe
+            .as_ref()
+            .map_or_else(String::new, |s| s.scenario().objectif_manif.clone())
+    }
+    pub fn scenario_objectif_police(&self) -> String {
+        self.societe
+            .as_ref()
+            .map_or_else(String::new, |s| s.scenario().objectif_police.clone())
+    }
+    pub fn set_option_metro(&mut self, actif: bool) {
+        if let Some(s) = &mut self.societe {
+            s.option_metro = actif;
+        }
+    }
+    pub fn set_option_fausses_pistes(&mut self, actif: bool) {
+        if let Some(s) = &mut self.societe {
+            s.option_fausses_pistes = actif;
+        }
+    }
+    pub fn metro_renfort_cible(&mut self) -> u32 {
+        let cible = self.camera.cible;
+        if let (Some(s), Some(m)) = (&mut self.societe, &mut self.manif) {
+            let best = s
+                .stations
+                .iter()
+                .enumerate()
+                .filter(|(_, st)| st.ouverte && st.cooldown_ticks == 0)
+                .min_by(|(_, a), (_, b)| {
+                    let da = pave_data::geo::len(pave_data::geo::sub(a.pos, cible));
+                    let db = pave_data::geo::len(pave_data::geo::sub(b.pos, cible));
+                    da.total_cmp(&db)
+                })
+                .map(|(i, _)| i);
+            if let Some(idx) = best {
+                return s.action_metro_renfort(idx, m);
+            }
+        }
+        0
+    }
+    pub fn metro_basculer_cible(&mut self) -> String {
+        let cible = self.camera.cible;
+        if let Some(s) = &mut self.societe {
+            let best = s
+                .stations
+                .iter()
+                .enumerate()
+                .min_by(|(_, a), (_, b)| {
+                    let da = pave_data::geo::len(pave_data::geo::sub(a.pos, cible));
+                    let db = pave_data::geo::len(pave_data::geo::sub(b.pos, cible));
+                    da.total_cmp(&db)
+                })
+                .map(|(i, _)| i);
+            if let Some(idx) = best
+                && s.action_metro_basculer(idx)
+            {
+                let st = &s.stations[idx];
+                return format!(
+                    "{} : {}",
+                    st.nom,
+                    if st.ouverte { "ouverte" } else { "fermée" }
+                );
+            }
+        }
+        String::new()
+    }
+    pub fn declencher_fausse_piste_cible(&mut self) -> bool {
+        let cible = self.camera.cible;
+        if let (Some(s), Some(p)) = (&mut self.societe, &mut self.police) {
+            return s.declencher_fausse_piste(cible, p);
+        }
+        false
+    }
+    pub fn fausse_piste_active(&self) -> bool {
+        self.societe.as_ref().is_some_and(|s| s.leurre_ticks > 0)
+    }
+    pub fn fausse_piste_cooldown_s(&self) -> u32 {
+        self.societe
+            .as_ref()
+            .map_or(0, |s| s.leurre_cooldown / TICK_HZ)
+    }
+
     // ------------------------------------------------------------ mesures
 
     pub fn set_pause(&mut self, pause: bool) {
@@ -916,9 +1136,10 @@ pub fn empreinte_graphe_mobilier() -> String {
     format!("{h:016x}")
 }
 
-/// Construit le maillage 3D « maquette » des unités de police, véhicules et drones (zéro alloc après le 1er appel).
+/// Construit le maillage 3D « maquette » des unités de police, véhicules, drones, journalistes et leurre (zéro alloc après le 1er appel).
 fn construire_maillage_police(
     p: &DispositifPolice,
+    soc: Option<&MoteurSociete>,
     camp: Camp,
     selection: Option<u32>,
     temps: f32,
@@ -938,6 +1159,9 @@ fn construire_maillage_police(
     let drone_corps = rgba(42, 48, 58, 255);
     let capteur = rgba(42, 212, 228, 255);
     let sel_or = rgba(246, 206, 56, 255);
+    let presse_jaune = rgba(242, 198, 38, 255);
+    let leurre_violet = rgba(218, 68, 232, 255);
+    let metro_ferme = rgba(206, 48, 42, 255);
 
     for (idx, u) in p.unites.iter().enumerate() {
         if u.en_reserve || !p.unite_visible(camp, idx) {
@@ -1011,6 +1235,41 @@ fn construire_maillage_police(
             }
         }
     }
+
+    // Journalistes (véhicules/équipes presse), stations métro fermées et balise « fausse piste ».
+    if let Some(s) = soc {
+        for j in &s.journalistes {
+            let r = Repere {
+                origine: j.pos,
+                dir: j.dir,
+                z: 0.0,
+            };
+            out.boite(&r, [0.0, 0.0, 0.25], [2.4, 1.25], 1.85, blanc);
+            out.boite(&r, [0.0, 0.0, 2.1], [1.1, 1.1], 0.55, presse_jaune);
+            out.cylindre(&r, [0.4, 0.0, 2.6], 0.2, 2.4, 5, drone_corps);
+        }
+        for st in &s.stations {
+            if !st.ouverte {
+                let r = Repere {
+                    origine: st.pos,
+                    dir: [1.0, 0.0],
+                    z: 0.0,
+                };
+                out.cylindre(&r, [0.0, 0.0, 0.2], 4.5, 1.4, 6, metro_ferme);
+            }
+        }
+        if let Some(lp) = s.leurre_pos
+            && camp != Camp::Police
+        {
+            let r = Repere {
+                origine: lp,
+                dir: [1.0, 0.0],
+                z: 0.0,
+            };
+            out.cylindre(&r, [0.0, 0.0, 0.5], 6.0, 2.0, 8, leurre_violet);
+            out.cylindre(&r, [0.0, 0.0, 2.5], 1.1, 14.0, 6, leurre_violet);
+        }
+    }
 }
 
 /// Sonde de déterminisme de la foule + police + IA (étape 5) : vérifié natif = wasm.
@@ -1044,6 +1303,46 @@ pub fn sonde_police(graine: u32, agents: u32, ticks: u32) -> String {
     format!("{h:016x}")
 }
 
+/// Sonde de déterminisme complet société + médias + événements + Métro + Fausses pistes (étapes 6-7).
+#[wasm_bindgen]
+pub fn sonde_societe(graine: u32, agents: u32, ticks: u32) -> String {
+    let carte = Carte::depuis_binaire(CARTE).expect("carte compilée");
+    let cat_p = CataloguePolice::depuis_binaire(POLICE).expect("police compilée");
+    let cat_s = CatalogueSociete::depuis_binaire(SOCIETE).expect("société compilée");
+    let g = Graphe::depuis_carte(&carte);
+    let rep = g.noeud_du_lieu(&carte, "republique").unwrap();
+    let bas = g.noeud_du_lieu(&carte, "bastille").unwrap();
+    let mut m = Manif::new(
+        g.clone(),
+        &[rep, bas],
+        ParamsManif {
+            graine: graine as u64,
+            agents,
+        },
+    );
+    let mut p = DispositifPolice::new(
+        &g,
+        cat_p,
+        Difficulte::Normal,
+        Doctrine::Contention,
+        graine as u64,
+    );
+    let mut s = MoteurSociete::new(&carte, &g, cat_s, graine as u64);
+    for t in 0..ticks {
+        if t == 60 {
+            let _ = s.action_metro_renfort(1, &mut m);
+        }
+        if t == 90 {
+            let _ = s.declencher_fausse_piste([300.0, 150.0], &mut p);
+        }
+        p.step(&mut m, true, true);
+        m.step();
+        s.step(&mut m, &mut p);
+    }
+    let h = m.empreinte() ^ p.empreinte().rotate_left(13) ^ s.empreinte().rotate_left(29);
+    format!("{h:016x}")
+}
+
 /// Empreinte FNV-1a des immeubles et arbres d'une ville.
 pub fn empreinte_de(v: &Ville) -> u64 {
     let mut h = pave_sim::hash::Fnv64::default();
@@ -1069,6 +1368,8 @@ mod tests {
         assert!(c.lieu("republique").is_some());
         let cat = CatalogueMobilier::depuis_binaire(MOBILIER).unwrap();
         assert_eq!(cat.types.len(), 6);
+        let soc = CatalogueSociete::depuis_binaire(SOCIETE).unwrap();
+        assert_eq!(soc.medias.len(), 4);
     }
 
     /// Empreinte de référence de la ville : identique en natif et dans le wasm (vérifié en CI).
@@ -1105,6 +1406,15 @@ mod tests {
         assert_eq!(
             sonde_police(12345, 1500, 80),
             include_str!("../../../scripts/golden-police.txt").trim()
+        );
+    }
+
+    /// Empreinte de référence complète (foule + police + société + événements + options).
+    #[test]
+    fn societe_golden() {
+        assert_eq!(
+            sonde_societe(12345, 1200, 140),
+            include_str!("../../../scripts/golden-societe.txt").trim()
         );
     }
 }

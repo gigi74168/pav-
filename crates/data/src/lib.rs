@@ -10,6 +10,7 @@ pub mod geo;
 pub mod graphe;
 pub mod mobilier;
 pub mod police;
+pub mod societe;
 
 use serde::Deserialize;
 
