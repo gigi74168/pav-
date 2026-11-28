@@ -13,9 +13,13 @@ use editeur::{Editeur, Outil};
 use pave_data::carte::Carte;
 use pave_data::graphe::Graphe;
 use pave_data::mobilier::CatalogueMobilier;
+use pave_data::police::{CataloguePolice, Difficulte, Doctrine, GenreUnite};
 use pave_render::{Camera, Lumiere, Renderer, rgba};
-use pave_sim::{DT, EtatAgent, Manif, ParamsManif, TICK_HZ, World, WorldParams};
-use pave_ville::{SommetSol, Ville};
+use pave_sim::{
+    Camp, DT, DispositifPolice, EtatAgent, GenreRenseignement, Manif, ParamsManif, Posture,
+    TICK_HZ, World, WorldParams,
+};
+use pave_ville::{Maillage, Repere, SommetSol, Ville};
 use wasm_bindgen::prelude::*;
 use web_sys::HtmlCanvasElement;
 
@@ -23,6 +27,8 @@ use web_sys::HtmlCanvasElement;
 pub(crate) static CARTE: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/carte.bin"));
 /// Catalogue du mobilier urbain compilé au build depuis `data/mobilier.ron`.
 pub(crate) static MOBILIER: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/mobilier.bin"));
+/// Paramètres policiers et difficultés compilés au build depuis `data/police.ron`.
+pub(crate) static POLICE: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/police.bin"));
 
 /// Couleurs des groupes (syndicats, étudiants, collectifs, cortège de tête).
 const COULEURS: [u32; 4] = [
@@ -52,6 +58,11 @@ pub struct Game {
     carte: Option<Carte>,
     editeur: Option<Editeur>,
     manif: Option<Manif>,
+    police: Option<DispositifPolice>,
+    camp: Camp,
+    unite_sel: Option<u32>,
+    posture_ordre: Posture,
+    maillage_unites: Maillage,
     manif_en_cours: bool,
     vitesse_sim: f32,
     banc: Option<World>,
@@ -127,63 +138,75 @@ impl Game {
         let cap_agents = agents.max(1) as usize;
         let mut renderer = Renderer::new(&canvas, cap_agents)?;
         let t0 = maintenant(&perf);
-        let (camera, bornes, carte, editeur, manif, banc, etiquettes, immeubles) = if banc_mode {
-            let params = WorldParams {
-                seed: graine as u64,
-                agents,
-                ..Default::default()
-            };
-            let w = World::new(params.clone());
-            renderer.charger_sol(&sol_banc(&w))?;
-            let bornes = ([0.0, 0.0], [params.width, params.height]);
-            let mut cam = Camera::vue_d_ensemble(bornes.0, bornes.1, renderer.aspect());
-            cam.inclinaison = 0.0;
-            (cam, bornes, None, None, None, Some(w), Vec::new(), 0)
-        } else {
-            let carte =
-                Carte::depuis_binaire(CARTE).map_err(|e| JsValue::from_str(&e.to_string()))?;
-            let catalogue = CatalogueMobilier::depuis_binaire(MOBILIER)
-                .map_err(|e| JsValue::from_str(&e.to_string()))?;
-            let ville = Ville::generer(&carte);
-            renderer.charger_ville(&ville)?;
-            let mut ed = Editeur::new(&carte, catalogue);
-            let mob = ed.construire_mobilier();
-            renderer.maj_mobilier(&mob);
-            let cal = ed.construire_calque();
-            renderer.maj_calque(&cal);
-            let mut manif = Manif::new(
-                ed.graphe.clone(),
-                &ed.etapes,
-                ParamsManif {
-                    graine: graine as u64,
+        let (camera, bornes, carte, editeur, manif, police, banc, etiquettes, immeubles) =
+            if banc_mode {
+                let params = WorldParams {
+                    seed: graine as u64,
                     agents,
-                },
-            );
-            manif.maj_contraintes(ed.malus_aretes(), ed.largeur_effective());
-            ed.sale_sim = false;
-            let etiquettes = ville
-                .etiquettes
-                .iter()
-                .map(|e| Etiquette {
-                    nom: e.nom.clone(),
-                    pos: e.pos,
-                    importance: e.importance,
-                    sensible: e.sensible,
-                })
-                .collect();
-            let bornes = (ville.min, ville.max);
-            let cam = Camera::vue_d_ensemble(bornes.0, bornes.1, renderer.aspect());
-            (
-                cam,
-                bornes,
-                Some(carte),
-                Some(ed),
-                Some(manif),
-                None,
-                etiquettes,
-                ville.immeubles.len() as u32,
-            )
-        };
+                    ..Default::default()
+                };
+                let w = World::new(params.clone());
+                renderer.charger_sol(&sol_banc(&w))?;
+                let bornes = ([0.0, 0.0], [params.width, params.height]);
+                let mut cam = Camera::vue_d_ensemble(bornes.0, bornes.1, renderer.aspect());
+                cam.inclinaison = 0.0;
+                (cam, bornes, None, None, None, None, Some(w), Vec::new(), 0)
+            } else {
+                let carte =
+                    Carte::depuis_binaire(CARTE).map_err(|e| JsValue::from_str(&e.to_string()))?;
+                let catalogue = CatalogueMobilier::depuis_binaire(MOBILIER)
+                    .map_err(|e| JsValue::from_str(&e.to_string()))?;
+                let cat_police = CataloguePolice::depuis_binaire(POLICE)
+                    .map_err(|e| JsValue::from_str(&e.to_string()))?;
+                let ville = Ville::generer(&carte);
+                renderer.charger_ville(&ville)?;
+                let mut ed = Editeur::new(&carte, catalogue);
+                let mob = ed.construire_mobilier();
+                renderer.maj_mobilier(&mob);
+                let cal = ed.construire_calque();
+                renderer.maj_calque(&cal);
+                let mut manif = Manif::new(
+                    ed.graphe.clone(),
+                    &ed.etapes,
+                    ParamsManif {
+                        graine: graine as u64,
+                        agents,
+                    },
+                );
+                manif.maj_contraintes(ed.malus_aretes(), ed.largeur_effective());
+                let mut police = DispositifPolice::new(
+                    &ed.graphe,
+                    cat_police,
+                    Difficulte::Normal,
+                    Doctrine::Contention,
+                    graine as u64,
+                );
+                police.maj_contraintes_base(ed.malus_aretes(), ed.largeur_effective());
+                ed.sale_sim = false;
+                let etiquettes = ville
+                    .etiquettes
+                    .iter()
+                    .map(|e| Etiquette {
+                        nom: e.nom.clone(),
+                        pos: e.pos,
+                        importance: e.importance,
+                        sensible: e.sensible,
+                    })
+                    .collect();
+                let bornes = (ville.min, ville.max);
+                let cam = Camera::vue_d_ensemble(bornes.0, bornes.1, renderer.aspect());
+                (
+                    cam,
+                    bornes,
+                    Some(carte),
+                    Some(ed),
+                    Some(manif),
+                    Some(police),
+                    None,
+                    etiquettes,
+                    ville.immeubles.len() as u32,
+                )
+            };
         let generation_ms = maintenant(&perf) - t0;
         let n_etiq = etiquettes.len();
         Ok(Game {
@@ -194,6 +217,11 @@ impl Game {
             carte,
             editeur,
             manif,
+            police,
+            camp: Camp::Spectateur,
+            unite_sel: None,
+            posture_ordre: Posture::Barrage,
+            maillage_unites: Maillage::default(),
             manif_en_cours: true,
             vitesse_sim: 1.0,
             banc,
@@ -238,6 +266,9 @@ impl Game {
                     m.maj_contraintes(ed.malus_aretes(), ed.largeur_effective());
                     m.definir_parcours(&ed.etapes);
                 }
+                if let Some(p) = &mut self.police {
+                    p.maj_contraintes_base(ed.malus_aretes(), ed.largeur_effective());
+                }
                 ed.sale_sim = false;
             }
         }
@@ -269,11 +300,16 @@ impl Game {
                 (x, y, COULEURS[c.group[i] as usize & 3])
             });
         } else if let Some(m) = &mut self.manif {
+            let ia_police = self.camp != Camp::Police;
+            let ia_manif = self.camp != Camp::Manifestants;
             if self.manif_en_cours {
                 self.accu_s += dt * self.vitesse_sim as f64;
                 let max_t = (MAX_TICKS_PAR_IMAGE as f32 * self.vitesse_sim).ceil() as u32;
                 let mut n = 0;
                 while self.accu_s >= DT as f64 && n < max_t {
+                    if let Some(p) = &mut self.police {
+                        p.step(m, ia_police, ia_manif);
+                    }
                     m.step();
                     self.accu_s -= DT as f64;
                     n += 1;
@@ -286,11 +322,28 @@ impl Game {
                 }
                 alpha = (self.accu_s / DT as f64) as f32;
             }
+            // Maillage 3D des unités policières, véhicules et drones (brouillard respecté).
+            if let Some(p) = &self.police {
+                construire_maillage_police(
+                    p,
+                    self.camp,
+                    self.unite_sel,
+                    self.temps as f32,
+                    &mut self.maillage_unites,
+                );
+                self.renderer.maj_unites(&self.maillage_unites);
+            }
             // LOD de rendu (purement visuel, la simulation ne dépend jamais de la caméra).
             rayon_agent = (0.85 + self.camera.distance * 0.0012).clamp(0.85, 4.4);
+            let camp = self.camp;
+            let pol_ref = self.police.as_ref();
             self.renderer.set_agents(m.len(), |i| {
                 let x = m.px[i] + (m.x[i] - m.px[i]) * alpha;
                 let y = m.py[i] + (m.y[i] - m.py[i]) * alpha;
+                // Brouillard d'information côté Police : masque les agents hors vision/drones/caméras.
+                if camp == Camp::Police && pol_ref.is_some_and(|p| !p.agent_visible(camp, [x, y])) {
+                    return (1.0e7, 1.0e7, 0);
+                }
                 let col = match m.etat[i] {
                     EtatAgent::Nasse => COULEUR_NASSE,
                     EtatAgent::Disperse => COULEUR_DISPERSE,
@@ -616,6 +669,10 @@ impl Game {
             m.definir_parcours(&ed.etapes);
             m.maj_contraintes(ed.malus_aretes(), ed.largeur_effective());
             m.reinitialiser_positions();
+            if let Some(p) = &mut self.police {
+                p.deployer_initial(&ed.graphe);
+                p.maj_contraintes_base(ed.malus_aretes(), ed.largeur_effective());
+            }
         }
     }
     pub fn manif_disperser_cible(&mut self) {
@@ -648,6 +705,99 @@ impl Game {
     }
     pub fn manif_avancee_pct(&self) -> f32 {
         self.manif.as_ref().map_or(0.0, |m| m.stats.avancee_pct)
+    }
+
+    // ------------------------------------------------------------ police, IA & renseignement (étape 5)
+
+    pub fn set_camp(&mut self, camp: &str) {
+        self.camp = Camp::depuis_str(camp);
+        self.unite_sel = None;
+    }
+    pub fn camp(&self) -> String {
+        self.camp.id().to_string()
+    }
+    pub fn set_difficulte(&mut self, diff: &str) {
+        if let (Some(ed), Some(p)) = (&self.editeur, &mut self.police) {
+            p.set_difficulte(&ed.graphe, Difficulte::depuis_str(diff));
+        }
+    }
+    pub fn difficulte(&self) -> String {
+        self.police
+            .as_ref()
+            .map_or("normal", |p| p.difficulte.id())
+            .to_string()
+    }
+    pub fn set_doctrine(&mut self, doc: &str) {
+        if let Some(p) = &mut self.police {
+            p.set_doctrine(Doctrine::depuis_str(doc));
+        }
+    }
+    pub fn doctrine(&self) -> String {
+        self.police
+            .as_ref()
+            .map_or("contention", |p| p.doctrine.id())
+            .to_string()
+    }
+    pub fn set_posture_ordre(&mut self, posture: &str) {
+        self.posture_ordre = Posture::depuis_str(posture);
+    }
+    pub fn engager_reserve_cible(&mut self) -> bool {
+        if let (Some(ed), Some(p)) = (&self.editeur, &mut self.police)
+            && let Some(nid) = ed.graphe.noeud_le_plus_proche(self.camera.cible, 600.0)
+        {
+            return p.engager_reserve(nid).is_some();
+        }
+        false
+    }
+    pub fn deployer_barrage_cible(&mut self) -> bool {
+        if let (Some(ed), Some(p)) = (&self.editeur, &mut self.police)
+            && let Some(nid) = ed.graphe.noeud_le_plus_proche(self.camera.cible, 600.0)
+        {
+            // Envoie l'unité active la plus proche vers la cible avec la posture choisie.
+            let cpos = ed.graphe.noeuds[nid as usize].pos;
+            let best = p
+                .unites
+                .iter()
+                .filter(|u| !u.en_reserve)
+                .min_by(|a, b| {
+                    let da = pave_data::geo::len(pave_data::geo::sub(a.pos, cpos));
+                    let db = pave_data::geo::len(pave_data::geo::sub(b.pos, cpos));
+                    da.total_cmp(&db)
+                })
+                .map(|u| u.id);
+            if let Some(id) = best {
+                self.unite_sel = Some(id);
+                return p.ordonner_unite(id, nid, self.posture_ordre);
+            }
+        }
+        false
+    }
+    pub fn police_unites_actives(&self) -> u32 {
+        self.police.as_ref().map_or(0, |p| p.stats.unites_actives)
+    }
+    pub fn police_reserves(&self) -> u32 {
+        self.police.as_ref().map_or(0, |p| p.stats.reserves_dispo)
+    }
+    pub fn police_barrages(&self) -> u32 {
+        self.police.as_ref().map_or(0, |p| p.stats.barrages_actifs)
+    }
+    pub fn police_saturation_radio_pct(&self) -> u32 {
+        self.police
+            .as_ref()
+            .map_or(0, |p| (p.stats.saturation_radio * 100.0) as u32)
+    }
+    pub fn police_saturation_mobile_pct(&self) -> u32 {
+        self.police
+            .as_ref()
+            .map_or(0, |p| (p.stats.saturation_mobile * 100.0) as u32)
+    }
+    pub fn police_couverture_pct(&self) -> u32 {
+        self.police
+            .as_ref()
+            .map_or(0, |p| p.stats.couverture_renseignement_pct as u32)
+    }
+    pub fn police_unites_reperees(&self) -> u32 {
+        self.police.as_ref().map_or(0, |p| p.stats.unites_reperees)
     }
 
     // ------------------------------------------------------------ mesures
@@ -766,6 +916,134 @@ pub fn empreinte_graphe_mobilier() -> String {
     format!("{h:016x}")
 }
 
+/// Construit le maillage 3D « maquette » des unités de police, véhicules et drones (zéro alloc après le 1er appel).
+fn construire_maillage_police(
+    p: &DispositifPolice,
+    camp: Camp,
+    selection: Option<u32>,
+    temps: f32,
+    out: &mut Maillage,
+) {
+    out.sommets.clear();
+    out.indices.clear();
+    let marine = rgba(26, 48, 92, 255);
+    let blanc = rgba(242, 245, 248, 255);
+    let gyro = if (temps * 5.0) as u32 & 1 == 0 {
+        rgba(46, 152, 255, 255)
+    } else {
+        rgba(220, 238, 255, 255)
+    };
+    let bouclier_barrage = rgba(232, 92, 42, 255);
+    let bouclier_escorte = rgba(64, 176, 224, 255);
+    let drone_corps = rgba(42, 48, 58, 255);
+    let capteur = rgba(42, 212, 228, 255);
+    let sel_or = rgba(246, 206, 56, 255);
+
+    for (idx, u) in p.unites.iter().enumerate() {
+        if u.en_reserve || !p.unite_visible(camp, idx) {
+            continue;
+        }
+        let r = Repere {
+            origine: u.pos,
+            dir: u.dir,
+            z: 0.0,
+        };
+        if selection == Some(u.id) {
+            out.boite(&r, [0.0, 0.0, 0.08], [7.5, 4.8], 0.35, sel_or);
+        }
+        match u.genre {
+            GenreUnite::Vehicule => {
+                // Deux fourgons lourds bleu marine / bande blanche + gyrophare.
+                for sy in [-2.2f32, 2.2] {
+                    out.boite(&r, [0.0, sy, 0.35], [4.2, 1.35], 2.2, marine);
+                    out.boite(&r, [0.0, sy, 1.35], [4.25, 1.38], 0.4, blanc);
+                    out.boite(&r, [1.5, sy, 2.55], [0.55, 0.7], 0.45, gyro);
+                }
+            }
+            GenreUnite::Brav => {
+                // Formation mobile rapide (3 motos / binômes compacts).
+                for k in -1..=1 {
+                    let y = k as f32 * 2.0;
+                    out.boite(&r, [0.0, y, 0.3], [1.6, 0.55], 1.5, marine);
+                    out.boite(&r, [0.5, y, 1.8], [0.45, 0.45], 0.5, gyro);
+                }
+            }
+            GenreUnite::Crs | GenreUnite::Mobile => {
+                // Fourgon + ligne de boucliers devant selon posture.
+                out.boite(&r, [-2.0, 0.0, 0.35], [3.4, 1.4], 2.1, marine);
+                out.boite(&r, [-2.0, 0.0, 1.25], [3.45, 1.43], 0.35, blanc);
+                out.boite(&r, [-0.6, 0.0, 2.45], [0.5, 0.65], 0.4, gyro);
+                let col_b = match u.posture {
+                    Posture::Barrage | Posture::Refoulement => bouclier_barrage,
+                    _ => bouclier_escorte,
+                };
+                out.boite(&r, [2.6, 0.0, 0.15], [0.65, 5.2], 1.85, marine);
+                out.boite(&r, [3.1, 0.0, 0.45], [0.22, 5.1], 1.25, col_b);
+            }
+        }
+    }
+
+    // Drones et caméras visibles côté Police et Spectateur.
+    if camp != Camp::Manifestants {
+        for mr in &p.renseignement {
+            match mr.genre {
+                GenreRenseignement::Drone => {
+                    let r = Repere {
+                        origine: mr.pos,
+                        dir: [1.0, 0.0],
+                        z: 28.0,
+                    };
+                    out.boite(&r, [0.0, 0.0, 0.0], [1.4, 1.4], 0.65, drone_corps);
+                    out.boite(&r, [0.0, 0.0, 0.25], [3.8, 0.28], 0.2, drone_corps);
+                    out.boite(&r, [0.0, 0.0, 0.25], [0.28, 3.8], 0.2, drone_corps);
+                    out.cylindre(&r, [0.0, 0.0, -0.5], 0.65, 0.55, 6, capteur);
+                }
+                GenreRenseignement::Camera => {
+                    let r = Repere {
+                        origine: mr.pos,
+                        dir: [1.0, 0.0],
+                        z: 0.0,
+                    };
+                    out.cylindre(&r, [0.0, 0.0, 0.0], 0.28, 7.5, 6, drone_corps);
+                    out.boite(&r, [0.0, 0.0, 7.5], [0.7, 0.7], 0.7, capteur);
+                }
+                GenreRenseignement::Civil => {}
+            }
+        }
+    }
+}
+
+/// Sonde de déterminisme de la foule + police + IA (étape 5) : vérifié natif = wasm.
+#[wasm_bindgen]
+pub fn sonde_police(graine: u32, agents: u32, ticks: u32) -> String {
+    let carte = Carte::depuis_binaire(CARTE).expect("carte compilée");
+    let cat = CataloguePolice::depuis_binaire(POLICE).expect("police compilée");
+    let g = Graphe::depuis_carte(&carte);
+    let rep = g.noeud_du_lieu(&carte, "republique").unwrap();
+    let bas = g.noeud_du_lieu(&carte, "bastille").unwrap();
+    let mut m = Manif::new(
+        g.clone(),
+        &[rep, bas],
+        ParamsManif {
+            graine: graine as u64,
+            agents,
+        },
+    );
+    let mut p = DispositifPolice::new(
+        &g,
+        cat,
+        Difficulte::Normal,
+        Doctrine::Contention,
+        graine as u64,
+    );
+    for _ in 0..ticks {
+        p.step(&mut m, true, true);
+        m.step();
+    }
+    let h = m.empreinte() ^ p.empreinte().rotate_left(13);
+    format!("{h:016x}")
+}
+
 /// Empreinte FNV-1a des immeubles et arbres d'une ville.
 pub fn empreinte_de(v: &Ville) -> u64 {
     let mut h = pave_sim::hash::Fnv64::default();
@@ -818,6 +1096,15 @@ mod tests {
         assert_eq!(
             sonde_manif(12345, 2000, 100),
             include_str!("../../../scripts/golden-manif.txt").trim()
+        );
+    }
+
+    /// Empreinte de référence foule + police + IA : identique en natif et dans le wasm.
+    #[test]
+    fn police_golden() {
+        assert_eq!(
+            sonde_police(12345, 1500, 80),
+            include_str!("../../../scripts/golden-police.txt").trim()
         );
     }
 }

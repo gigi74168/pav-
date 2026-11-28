@@ -56,9 +56,10 @@ benchmarks, déploiement Pages sur `main`. `release.yml` : lanceurs Windows/macO
 - ✅ Étape 2 : carte + Paris procédural + caméra (corrigé et vérifié visuellement).
 - ✅ Étape 3 : graphe planaire des rues, mobilier urbain interactif (`data/mobilier.ron`), éditeur de parcours souris/tactile.
 - ✅ Étape 4 : simulation de foule par champs de flux en cache + recalcul étalé (`crates/sim/src/flux.rs`, `hash_grid.rs`, `manif.rs`), 5 000 agents sur le graphe des rues, bouchons, étirement, nasses, dispersion, LOD sim indépendant de la caméra, LOD de rendu adaptatif. Déterminisme natif = wasm vérifié (`scripts/golden-manif.txt`).
-- ⏳ Étapes 5 à 11 : police + IA ; tension/opinion/médias/groupes ; événements/objectifs/Métro/Fausses pistes ;
+- ✅ Étape 5 : police + IA 4 difficultés (`data/police.ron`), 4 doctrines (Escorte, Contention, Dispersion, Nasse), postures, unités/véhicules/réserves en 3D « maquette », renseignement (drones, caméras, civils), saturation radio/réseau mobile et brouillard d'information par camp (`crates/sim/src/police.rs`).
+- ⏳ Étapes 6 à 11 : tension/opinion/médias/groupes ; événements/objectifs/Métro/Fausses pistes ;
   modes de jeu + bilan ; replay + export MP4 ; optimisation/qualité adaptative ; équilibrage/finitions.
-  Une issue GitHub par étape (#6 à #12).
+  Une issue GitHub par étape (#7 à #12).
 
 ## Règles à garder
 Pas de Tour Eiffel ni monuments purement touristiques ; groupes radicaux fictifs uniquement (définis en

@@ -5,9 +5,9 @@ dans le navigateur. On organise (ou on encadre) une manif sauvage, puis on regar
 pilote — son déroulement en temps réel. Le jeu ne prend pas parti : il simule, avec un peu
 d'humour.
 
-> 🚧 **État : étape 4 sur 11** (mini-Paris haussmannien 3D, graphe des rues, mobilier urbain
-> interactif, éditeur de parcours et simulation de foule de 5 000 manifestants par champs de flux).
-> Le banc d'essai reste accessible via `?mode=banc`.
+> 🚧 **État : étape 5 sur 11** (mini-Paris 3D, graphe des rues, mobilier urbain interactif,
+> éditeur de parcours, 5 000 manifestants par champs de flux, police, 4 difficultés, doctrines,
+> drones/renseignement, saturation radio et brouillard d'information). Banc d'essai via `?mode=banc`.
 
 ## ▶️ Jouer (sans rien compiler)
 

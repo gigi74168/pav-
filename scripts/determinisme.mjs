@@ -43,3 +43,12 @@ if (manif !== manifAttendue) {
   process.exit(1);
 }
 console.log('OK : foule sur graphe wasm et natif identiques au bit près.');
+
+const policeAttendue = readFileSync(new URL('./golden-police.txt', import.meta.url), 'utf8').trim();
+const police = mod.sonde_police(12345, 1500, 80);
+console.log(`empreinte police/IA wasm : ${police}  (référence native : ${policeAttendue})`);
+if (police !== policeAttendue) {
+  console.error('ÉCHEC : la simulation police/IA wasm diffère du natif !');
+  process.exit(1);
+}
+console.log('OK : police et IA wasm et natif identiques au bit près.');

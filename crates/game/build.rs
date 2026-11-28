@@ -32,4 +32,13 @@ fn main() {
         Err(e) => panic!("\n\nErreur dans les données du jeu : {e}\n\n"),
     };
     std::fs::write(out.join("mobilier.bin"), mobilier.en_binaire()).unwrap();
+
+    let chemin = racine.join("police.ron");
+    println!("cargo:rerun-if-changed={}", chemin.display());
+    let texte = std::fs::read_to_string(&chemin).expect("lecture de data/police.ron");
+    let police = match pave_data::police::CataloguePolice::depuis_ron(&texte) {
+        Ok(p) => p,
+        Err(e) => panic!("\n\nErreur dans les données du jeu : {e}\n\n"),
+    };
+    std::fs::write(out.join("police.bin"), police.en_binaire()).unwrap();
 }

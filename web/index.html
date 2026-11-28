@@ -95,6 +95,40 @@
       </div>
     </div>
 
+    <div class="bloc-parcours" id="bloc-police">
+      <div class="ligne actions-cortege">
+        <select id="choix-camp" aria-label="Camp">
+          <option value="spectateur" selected>👁 Spectateur (IA/IA)</option>
+          <option value="manifestants">✊ Manifestants</option>
+          <option value="police">🛡 Police</option>
+        </select>
+        <select id="choix-difficulte" aria-label="Difficulté">
+          <option value="facile">Facile</option>
+          <option value="normal" selected>Normal</option>
+          <option value="difficile">Difficile</option>
+          <option value="ultra">Ultra</option>
+        </select>
+      </div>
+      <div class="ligne actions-cortege">
+        <select id="choix-doctrine" aria-label="Doctrine policière">
+          <option value="escorte">Doctrine : Escorte</option>
+          <option value="contention" selected>Doctrine : Contention</option>
+          <option value="dispersion">Doctrine : Dispersion</option>
+          <option value="nasse">Doctrine : Nasse</option>
+        </select>
+      </div>
+      <div class="ligne actions-cortege" id="actions-police" hidden>
+        <button type="button" id="btn-ordre-police">Barrage ici</button>
+        <button type="button" id="btn-reserve" class="secondaire">Réserve</button>
+      </div>
+      <div class="grille-infos">
+        <div><span>Unités / Rés.</span><b id="pol-unites">–</b></div>
+        <div><span>Renseignement</span><b id="pol-rens">–</b></div>
+        <div><span>Sat. radio</span><b id="pol-radio">–</b></div>
+        <div><span>Sat. mobile</span><b id="pol-mobile">–</b></div>
+      </div>
+    </div>
+
     <section id="fiche-mobilier" class="fiche" hidden>
       <div class="fiche-entete">
         <div>
