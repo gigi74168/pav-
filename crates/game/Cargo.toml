@@ -15,6 +15,7 @@ pave-sim.workspace = true
 pave-data.workspace = true
 pave-ville.workspace = true
 pave-render.workspace = true
+pave-replay.workspace = true
 glam.workspace = true
 wasm-bindgen.workspace = true
 web-sys = { workspace = true, features = ["HtmlCanvasElement", "Window", "Performance"] }

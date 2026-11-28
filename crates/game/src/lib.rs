@@ -8,6 +8,7 @@
 mod controle;
 mod editeur;
 mod partie;
+mod replay_jeu;
 
 use controle::Controle;
 use editeur::{Editeur, Outil};
@@ -24,6 +25,7 @@ use pave_sim::{
     Posture, TICK_HZ, World, WorldParams,
 };
 use pave_ville::{Maillage, Repere, SommetSol, Ville};
+use replay_jeu::{CommandeReplay, EnregistreurReplay, LecteurReplay};
 use wasm_bindgen::prelude::*;
 use web_sys::HtmlCanvasElement;
 
@@ -69,6 +71,8 @@ pub struct Game {
     police: Option<DispositifPolice>,
     societe: Option<MoteurSociete>,
     partie: SuiviPartie,
+    enregistreur: EnregistreurReplay,
+    lecteur_replay: Option<LecteurReplay>,
     graine: u64,
     camp: Camp,
     unite_sel: Option<u32>,
@@ -248,6 +252,8 @@ impl Game {
             police,
             societe,
             partie: SuiviPartie::new(parties),
+            enregistreur: EnregistreurReplay::new(graine as u64),
+            lecteur_replay: None,
             graine: graine as u64,
             camp: Camp::Spectateur,
             unite_sel: None,
@@ -342,6 +348,68 @@ impl Game {
                 let max_t = (MAX_TICKS_PAR_IMAGE as f32 * self.vitesse_sim).ceil() as u32;
                 let mut n = 0;
                 while self.accu_s >= DT as f64 && n < max_t {
+                    // Lecture déterministe des commandes enregistrées si mode Replay actif.
+                    if let Some(lect) = &mut self.lecteur_replay {
+                        let t_cur = m.tick();
+                        while let Some(cmd) = lect.suivante_a(t_cur) {
+                            match cmd {
+                                CommandeReplay::Doctrine(d) => {
+                                    if let Some(p) = &mut self.police {
+                                        p.set_doctrine(Doctrine::depuis_str(&d));
+                                    }
+                                }
+                                CommandeReplay::Tolerance(pct) => {
+                                    if let Some(s) = &mut self.societe {
+                                        s.set_tolerance_radicaux(pct as f32 / 100.0);
+                                    }
+                                }
+                                CommandeReplay::Barrage { noeud, posture } => {
+                                    if let Some(p) = &mut self.police {
+                                        let post = match posture {
+                                            1 => Posture::Barrage,
+                                            2 => Posture::Escorte,
+                                            3 => Posture::Refoulement,
+                                            4 => Posture::Repli,
+                                            _ => Posture::Observation,
+                                        };
+                                        if let Some(u) = p.unites.iter().find(|u| !u.en_reserve) {
+                                            let uid = u.id;
+                                            p.ordonner_unite(uid, noeud, post);
+                                        }
+                                    }
+                                }
+                                CommandeReplay::Reserve { noeud } => {
+                                    if let Some(p) = &mut self.police {
+                                        let _ = p.engager_reserve(noeud);
+                                    }
+                                }
+                                CommandeReplay::MetroRenfort(idx) => {
+                                    if let Some(s) = &mut self.societe {
+                                        let _ = s.action_metro_renfort(idx as usize, m);
+                                    }
+                                }
+                                CommandeReplay::MetroBasculer(idx) => {
+                                    if let Some(s) = &mut self.societe {
+                                        let _ = s.action_metro_basculer(idx as usize);
+                                    }
+                                }
+                                CommandeReplay::FaussePiste(pos) => {
+                                    if let (Some(s), Some(p)) =
+                                        (&mut self.societe, &mut self.police)
+                                    {
+                                        let _ = s.declencher_fausse_piste(pos, p);
+                                    }
+                                }
+                                CommandeReplay::PresetParcours(id) => {
+                                    if let (Some(c), Some(ed)) = (&self.carte, &mut self.editeur) {
+                                        ed.charger_preset(c, &id);
+                                        m.definir_parcours(&ed.etapes);
+                                    }
+                                }
+                                CommandeReplay::Config { .. } => {}
+                            }
+                        }
+                    }
                     if let Some(p) = &mut self.police {
                         p.step(m, ia_police, ia_manif);
                     }
@@ -818,6 +886,11 @@ impl Game {
     pub fn set_doctrine(&mut self, doc: &str) {
         if let Some(p) = &mut self.police {
             p.set_doctrine(Doctrine::depuis_str(doc));
+            if self.lecteur_replay.is_none() {
+                let t = self.tick();
+                self.enregistreur
+                    .noter(t, 1, CommandeReplay::Doctrine(doc.to_string()));
+            }
         }
     }
     pub fn doctrine(&self) -> String {
@@ -830,14 +903,24 @@ impl Game {
         self.posture_ordre = Posture::depuis_str(posture);
     }
     pub fn engager_reserve_cible(&mut self) -> bool {
+        let mut ok = false;
+        let mut nid_rec = 0u16;
         if let (Some(ed), Some(p)) = (&self.editeur, &mut self.police)
             && let Some(nid) = ed.graphe.noeud_le_plus_proche(self.camera.cible, 600.0)
         {
-            return p.engager_reserve(nid).is_some();
+            ok = p.engager_reserve(nid).is_some();
+            nid_rec = nid;
         }
-        false
+        if ok && self.lecteur_replay.is_none() {
+            let t = self.tick();
+            self.enregistreur
+                .noter(t, 1, CommandeReplay::Reserve { noeud: nid_rec });
+        }
+        ok
     }
     pub fn deployer_barrage_cible(&mut self) -> bool {
+        let mut ok = false;
+        let mut nid_rec = 0u16;
         if let (Some(ed), Some(p)) = (&self.editeur, &mut self.police)
             && let Some(nid) = ed.graphe.noeud_le_plus_proche(self.camera.cible, 600.0)
         {
@@ -855,10 +938,22 @@ impl Game {
                 .map(|u| u.id);
             if let Some(id) = best {
                 self.unite_sel = Some(id);
-                return p.ordonner_unite(id, nid, self.posture_ordre);
+                ok = p.ordonner_unite(id, nid, self.posture_ordre);
+                nid_rec = nid;
             }
         }
-        false
+        if ok && self.lecteur_replay.is_none() {
+            let t = self.tick();
+            self.enregistreur.noter(
+                t,
+                1,
+                CommandeReplay::Barrage {
+                    noeud: nid_rec,
+                    posture: self.posture_ordre as u8,
+                },
+            );
+        }
+        ok
     }
     pub fn police_unites_actives(&self) -> u32 {
         self.police.as_ref().map_or(0, |p| p.stats.unites_actives)
@@ -1064,10 +1159,17 @@ impl Game {
     }
     pub fn declencher_fausse_piste_cible(&mut self) -> bool {
         let cible = self.camera.cible;
-        if let (Some(s), Some(p)) = (&mut self.societe, &mut self.police) {
-            return s.declencher_fausse_piste(cible, p);
+        let ok = if let (Some(s), Some(p)) = (&mut self.societe, &mut self.police) {
+            s.declencher_fausse_piste(cible, p)
+        } else {
+            false
+        };
+        if ok && self.lecteur_replay.is_none() {
+            let t = self.tick();
+            self.enregistreur
+                .noter(t, 0, CommandeReplay::FaussePiste(cible));
         }
-        false
+        ok
     }
     pub fn fausse_piste_active(&self) -> bool {
         self.societe.as_ref().is_some_and(|s| s.leurre_ticks > 0)
@@ -1088,6 +1190,7 @@ impl Game {
         scenario_id: &str,
         graine: u32,
     ) {
+        self.lecteur_replay = None;
         self.graine = graine.max(1) as u64;
         let m = ModeJeu::depuis_str(mode);
         self.partie.demarrer(m, duree_id);
@@ -1106,6 +1209,29 @@ impl Game {
             self.set_scenario(scenario_id);
         }
         self.manif_reinitialiser();
+        self.enregistreur.reinitialiser(self.graine);
+        let (metro, fp, scen_reel) =
+            self.societe
+                .as_ref()
+                .map_or((true, true, scenario_id.to_string()), |s| {
+                    (
+                        s.option_metro,
+                        s.option_fausses_pistes,
+                        s.scenario().id.clone(),
+                    )
+                });
+        self.enregistreur.noter(
+            0,
+            0,
+            CommandeReplay::Config {
+                mode: mode.to_string(),
+                duree: duree_id.to_string(),
+                difficulte: difficulte.to_string(),
+                scenario: scen_reel,
+                metro,
+                fausses_pistes: fp,
+            },
+        );
         self.manif_en_cours = self.partie.phase == PhasePartie::EnCours;
     }
     pub fn mode_jeu(&self) -> String {
@@ -1159,6 +1285,52 @@ impl Game {
     }
     pub fn camera_auto(&self) -> bool {
         self.partie.camera_auto
+    }
+
+    // ------------------------------------------------------------ replay partageable (étape 9)
+
+    /// Exporte la partie courante en chaîne base64url compacte pour partage par lien.
+    pub fn exporter_replay(&self) -> String {
+        self.enregistreur.exporter_base64url()
+    }
+    /// Charge et lance un replay déterministe en caméra libre depuis une chaîne base64url.
+    pub fn charger_replay(&mut self, code: &str) -> Result<(), JsValue> {
+        let mut lect =
+            LecteurReplay::depuis_base64url(code).map_err(|e| JsValue::from_str(&e.to_string()))?;
+        let graine = lect.replay.graine as u32;
+        if let Some(CommandeReplay::Config {
+            mode,
+            duree,
+            difficulte,
+            scenario,
+            metro,
+            fausses_pistes,
+        }) = lect.extraire_config()
+        {
+            self.set_option_metro(metro);
+            self.set_option_fausses_pistes(fausses_pistes);
+            self.lancer_partie(&mode, &duree, &difficulte, &scenario, graine);
+        } else {
+            self.lancer_partie("spectateur", "normale", "normal", "classique", graine);
+        }
+        self.camp = Camp::Spectateur;
+        self.partie.phase = PhasePartie::EnCours;
+        self.manif_en_cours = true;
+        self.lecteur_replay = Some(lect);
+        Ok(())
+    }
+    pub fn en_replay(&self) -> bool {
+        self.lecteur_replay.is_some()
+    }
+    pub fn replay_nb_ordres(&self) -> u32 {
+        self.lecteur_replay
+            .as_ref()
+            .map_or(self.enregistreur.replay.ordres.len() as u32, |l| {
+                l.replay.ordres.len() as u32
+            })
+    }
+    pub fn quitter_replay(&mut self) {
+        self.lecteur_replay = None;
     }
 
     // ------------------------------------------------------------ mesures
