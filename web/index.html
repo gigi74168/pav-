@@ -334,8 +334,9 @@
     </div>
     <nav class="menu-vertical" aria-label="Menu principal">
       <button type="button" class="item-menu principal" id="btn-titre-jouer"><span>Jouer</span><small>Préparer une partie</small></button>
+      <button type="button" class="item-menu" id="btn-titre-tuto"><span>Tutoriel</span><small>Apprendre en jouant, pas à pas</small></button>
       <button type="button" class="item-menu" id="btn-titre-reglages"><span>Réglages</span><small>Graphismes, son, interface</small></button>
-      <button type="button" class="item-menu" id="btn-titre-aide"><span>Comment jouer</span><small>Les bases en 1 minute</small></button>
+      <button type="button" class="item-menu" id="btn-titre-aide"><span>Comment jouer</span><small>Les règles en 1 minute</small></button>
       <button type="button" class="item-menu" id="btn-titre-explorer"><span>Explorer Paris</span><small>Balade libre, sans partie</small></button>
     </nav>
     <p class="titre-pied discret"><span id="titre-version"></span> · Jeu libre MIT/Apache · <a href="?mode=banc">Banc d'essai</a></p>
@@ -546,6 +547,37 @@
     <footer class="panneau-pied">
       <span class="discret" id="brief-regles"></span>
       <button type="button" id="btn-brief-go" class="btn-primaire grand">C'est parti !</button>
+    </footer>
+  </div>
+</div>
+
+<!-- Choix du tutoriel -->
+<div id="ecran-tuto-choix" class="ecran voile carte-seul" hidden>
+  <div class="panneau-menu" role="dialog" aria-labelledby="tuto-choix-titre">
+    <header class="panneau-entete">
+      <div>
+        <p class="surtitre" id="tuto-choix-surtitre">Tutoriel</p>
+        <h2 id="tuto-choix-titre">Apprends à jouer en jouant</h2>
+        <p class="discret">Une vraie partie guidée : chaque étape t'explique une mécanique et attend que tu la fasses.</p>
+      </div>
+    </header>
+    <div class="panneau-corps">
+      <div class="cartes-tuto">
+        <button type="button" class="carte-tuto" data-tuto="express">
+          <span class="duree-tuto">⏱ 2 min · 8 étapes</span>
+          <strong>Express</strong>
+          <small>L'essentiel : caméra, parcours, coup d'envoi, jauges et métro.</small>
+        </button>
+        <button type="button" class="carte-tuto" data-tuto="complet">
+          <span class="duree-tuto">⏱ 5 min · 15 étapes</span>
+          <strong>Complet</strong>
+          <small>Tout : rotation, panneau tactique, médias, vitesse, leurre, police et imprévus.</small>
+        </button>
+      </div>
+    </div>
+    <footer class="panneau-pied">
+      <button type="button" id="btn-tuto-plus-tard" class="btn-fantome">Plus tard</button>
+      <span class="discret">Toujours disponible depuis le menu.</span>
     </footer>
   </div>
 </div>
