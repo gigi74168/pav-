@@ -197,6 +197,23 @@ body.banc #bloc-heure { display: none; }
   border: 1px solid rgba(31,38,48,.14); font-size: .8rem;
 }
 .carte-une strong { display: block; margin-bottom: 3px; font-family: Georgia, serif; }
+body.contraste-eleve {
+  --encre: #000000;
+  --papier: #ffffff;
+  --panneau: #ffffff;
+  --zinc: #0a0f18;
+  --accent: #b00020;
+  --bord: #000000;
+}
+body.contraste-eleve #panneau,
+body.contraste-eleve #panneau-tactique,
+body.contraste-eleve #bandeau-societe,
+body.contraste-eleve .carte-modale { border: 2px solid #000; }
+body.contraste-eleve .discret { opacity: 1; }
+body.daltonien .legende-groupes span:nth-child(1) i { background: #d55e00 !important; }
+body.daltonien .legende-groupes span:nth-child(2) i { background: #f0e442 !important; }
+body.daltonien .legende-groupes span:nth-child(3) i { background: #0072b2 !important; }
+body.daltonien .legende-groupes span:nth-child(4) i { background: #14141c !important; }
 @media (max-width: 720px) {
   #panneau { left: 12px; right: 12px; width: auto; }
   #panneau-tactique { left: 12px; right: 12px; width: auto; max-height: 44vh; }

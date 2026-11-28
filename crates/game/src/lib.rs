@@ -19,7 +19,7 @@ use pave_data::graphe::Graphe;
 use pave_data::mobilier::CatalogueMobilier;
 use pave_data::police::{CataloguePolice, Difficulte, Doctrine, GenreUnite};
 use pave_data::societe::CatalogueSociete;
-use pave_render::{Camera, Lumiere, Renderer, rgba};
+use pave_render::{Camera, Lumiere, Qualite, Renderer, rgba};
 use pave_sim::{
     Camp, DT, DispositifPolice, EtatAgent, GenreRenseignement, Manif, MoteurSociete, ParamsManif,
     Posture, TICK_HZ, World, WorldParams,
@@ -46,6 +46,13 @@ const COULEURS: [u32; 4] = [
     rgba(232, 178, 35, 255),
     rgba(58, 150, 92, 255),
     rgba(52, 52, 60, 255),
+];
+/// Palette Okabe-Ito haute distinction pour les personnes daltoniennes (étape 11).
+const COULEURS_DALTONIEN: [u32; 4] = [
+    rgba(213, 94, 0, 255),   // vermillon
+    rgba(240, 228, 66, 255), // jaune vif
+    rgba(0, 114, 178, 255),  // bleu franc
+    rgba(20, 20, 28, 255),   // noir profond
 ];
 const COULEUR_NASSE: u32 = rgba(168, 46, 176, 255);
 const COULEUR_DISPERSE: u32 = rgba(120, 174, 212, 255);
@@ -80,6 +87,7 @@ pub struct Game {
     maillage_unites: Maillage,
     manif_en_cours: bool,
     vitesse_sim: f32,
+    daltonien: bool,
     banc: Option<World>,
     etiquettes: Vec<Etiquette>,
     /// x, y (pixels CSS), opacité — lu directement par le JS dans la mémoire wasm.
@@ -261,6 +269,7 @@ impl Game {
             maillage_unites: Maillage::default(),
             manif_en_cours: true,
             vitesse_sim: 1.0,
+            daltonien: false,
             banc,
             etiquettes,
             ecran_etiquettes: vec![0.0; n_etiq * 3],
@@ -485,6 +494,11 @@ impl Game {
             let camp = self.camp;
             let pol_ref = self.police.as_ref();
             let masquer_duel_police = self.partie.phase == PhasePartie::PrepPolice;
+            let pal = if self.daltonien {
+                &COULEURS_DALTONIEN
+            } else {
+                &COULEURS
+            };
             self.renderer.set_agents(m.len(), |i| {
                 let x = m.px[i] + (m.x[i] - m.px[i]) * alpha;
                 let y = m.py[i] + (m.y[i] - m.py[i]) * alpha;
@@ -498,7 +512,7 @@ impl Game {
                 let col = match m.etat[i] {
                     EtatAgent::Nasse => COULEUR_NASSE,
                     EtatAgent::Disperse => COULEUR_DISPERSE,
-                    _ => COULEURS[m.groupe[i] as usize & 3],
+                    _ => pal[m.groupe[i] as usize & 3],
                 };
                 (x, y, col)
             });
@@ -1331,6 +1345,18 @@ impl Game {
     }
     pub fn quitter_replay(&mut self) {
         self.lecteur_replay = None;
+    }
+
+    // ------------------------------------------------------------ qualité adaptative & accessibilité (étapes 10-11)
+
+    pub fn set_qualite(&mut self, q: &str) {
+        self.renderer.set_qualite(Qualite::depuis_str(q));
+    }
+    pub fn qualite(&self) -> String {
+        self.renderer.qualite().id().to_string()
+    }
+    pub fn set_daltonien(&mut self, actif: bool) {
+        self.daltonien = actif;
     }
 
     // ------------------------------------------------------------ mesures

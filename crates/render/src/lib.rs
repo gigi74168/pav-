@@ -20,7 +20,7 @@ pub use camera::{Camera, Frustum};
 pub fn camera_limites() -> (f32, f32) {
     (camera::DISTANCE_MIN, camera::DISTANCE_MAX)
 }
-pub use gl::{ErreurRendu, Renderer, Stats};
+pub use gl::{ErreurRendu, Qualite, Renderer, Stats};
 pub use lumiere::Lumiere;
 
 /// Couleur RGBA 8 bits empaquetée comme attendue par le GPU (ordre mémoire r, g, b, a).

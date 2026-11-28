@@ -196,7 +196,7 @@ mod tests {
 
     #[test]
     fn phases_duel_et_durees() {
-        let p = Parties::depuis_ron(include_str!("../../../data/parties.ron")).unwrap();
+        let p = Parties::depuis_binaire(crate::PARTIES).unwrap();
         let mut s = SuiviPartie::new(p);
         s.demarrer(ModeJeu::Duel, "rapide");
         assert_eq!(s.duree_ticks, 5 * 60 * TICK_HZ);
