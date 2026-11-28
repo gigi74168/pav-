@@ -15,7 +15,7 @@ pub mod mobilier;
 mod monuments;
 mod sol;
 
-pub use maillage::{Maillage, SommetMaillage};
+pub use maillage::{Maillage, Repere, SommetMaillage};
 pub use masque::Masque;
 pub use mobilier::{ElementMobilier, EtatMobilier};
 

@@ -252,6 +252,7 @@ pub struct Renderer {
     arbres: Option<Arbres>,
     maillage: Option<Maillage>,
     mobilier: MaillageDynamique,
+    unites: MaillageDynamique,
     calque: CalqueGl,
     agents: Agents,
     u_rayon: Option<WebGlUniformLocation>,
@@ -329,48 +330,48 @@ impl Renderer {
             ),
         ];
 
-        // Mobilier urbain dynamique (tampons persistants réutilisés à chaque modification).
-        let mob_sommets = gl
-            .create_buffer()
-            .ok_or(ErreurRendu::Ressource("mobilier"))?;
-        gl.bind_buffer(Gl::ARRAY_BUFFER, Some(&mob_sommets));
-        gl.buffer_data_with_i32(Gl::ARRAY_BUFFER, 0, Gl::DYNAMIC_DRAW);
-        let mob_indices = gl
-            .create_buffer()
-            .ok_or(ErreurRendu::Ressource("mobilier_idx"))?;
-        gl.bind_buffer(Gl::ELEMENT_ARRAY_BUFFER, Some(&mob_indices));
-        gl.buffer_data_with_i32(Gl::ELEMENT_ARRAY_BUFFER, 0, Gl::DYNAMIC_DRAW);
-        let mut mob_vaos = Vec::with_capacity(2);
-        let t_m = std::mem::size_of::<SommetMaillage>() as i32;
-        for _ in 0..2 {
-            let v = gl
-                .create_vertex_array()
-                .ok_or(ErreurRendu::Ressource("VAO"))?;
-            gl.bind_vertex_array(Some(&v));
-            gl.bind_buffer(Gl::ARRAY_BUFFER, Some(&mob_sommets));
-            attributs(
-                &gl,
-                &[
-                    (0, 3, Gl::FLOAT, false, 0),
-                    (1, 4, Gl::BYTE, true, 12),
-                    (2, 4, Gl::UNSIGNED_BYTE, true, 16),
-                ],
-                t_m,
-                0,
-                0,
-            );
-            gl.bind_buffer(Gl::ELEMENT_ARRAY_BUFFER, Some(&mob_indices));
-            mob_vaos.push(v);
-        }
-        gl.bind_vertex_array(None);
-        let (mob_ombre, mob_vao) = (mob_vaos.pop().unwrap(), mob_vaos.pop().unwrap());
-        let mobilier = MaillageDynamique {
-            vao: mob_vao,
-            ombre: mob_ombre,
-            sommets: mob_sommets,
-            indices: mob_indices,
-            n: 0,
+        // Maillages dynamiques (mobilier urbain + unités de police / véhicules / drones).
+        let creer_dyn = |nom: &'static str| -> Result<MaillageDynamique, ErreurRendu> {
+            let sommets = gl.create_buffer().ok_or(ErreurRendu::Ressource(nom))?;
+            gl.bind_buffer(Gl::ARRAY_BUFFER, Some(&sommets));
+            gl.buffer_data_with_i32(Gl::ARRAY_BUFFER, 0, Gl::DYNAMIC_DRAW);
+            let indices = gl.create_buffer().ok_or(ErreurRendu::Ressource(nom))?;
+            gl.bind_buffer(Gl::ELEMENT_ARRAY_BUFFER, Some(&indices));
+            gl.buffer_data_with_i32(Gl::ELEMENT_ARRAY_BUFFER, 0, Gl::DYNAMIC_DRAW);
+            let mut vaos = Vec::with_capacity(2);
+            let t_m = std::mem::size_of::<SommetMaillage>() as i32;
+            for _ in 0..2 {
+                let v = gl
+                    .create_vertex_array()
+                    .ok_or(ErreurRendu::Ressource("VAO"))?;
+                gl.bind_vertex_array(Some(&v));
+                gl.bind_buffer(Gl::ARRAY_BUFFER, Some(&sommets));
+                attributs(
+                    &gl,
+                    &[
+                        (0, 3, Gl::FLOAT, false, 0),
+                        (1, 4, Gl::BYTE, true, 12),
+                        (2, 4, Gl::UNSIGNED_BYTE, true, 16),
+                    ],
+                    t_m,
+                    0,
+                    0,
+                );
+                gl.bind_buffer(Gl::ELEMENT_ARRAY_BUFFER, Some(&indices));
+                vaos.push(v);
+            }
+            gl.bind_vertex_array(None);
+            let (ombre, vao) = (vaos.pop().unwrap(), vaos.pop().unwrap());
+            Ok(MaillageDynamique {
+                vao,
+                ombre,
+                sommets,
+                indices,
+                n: 0,
+            })
         };
+        let mobilier = creer_dyn("mobilier")?;
+        let unites = creer_dyn("unites")?;
 
         // Calques tactiques (zones sensibles, graphe des rues, parcours animé).
         let calque_vao = gl
@@ -436,6 +437,7 @@ impl Renderer {
             arbres: None,
             maillage: None,
             mobilier,
+            unites,
             calque,
             agents: Agents {
                 vao,
@@ -745,6 +747,12 @@ impl Renderer {
                 gl.draw_elements_with_i32(Gl::TRIANGLES, self.mobilier.n, Gl::UNSIGNED_INT, 0);
                 stats.appels += 1;
             }
+            if self.unites.n > 0 {
+                gl.use_program(Some(&self.p.ombre_maillage));
+                gl.bind_vertex_array(Some(&self.unites.ombre));
+                gl.draw_elements_with_i32(Gl::TRIANGLES, self.unites.n, Gl::UNSIGNED_INT, 0);
+                stats.appels += 1;
+            }
             gl.disable(Gl::BLEND);
             gl.disable(Gl::STENCIL_TEST);
         }
@@ -820,6 +828,12 @@ impl Renderer {
             gl.draw_elements_with_i32(Gl::TRIANGLES, self.mobilier.n, Gl::UNSIGNED_INT, 0);
             stats.appels += 1;
         }
+        if self.unites.n > 0 {
+            gl.use_program(Some(&self.p.maillage));
+            gl.bind_vertex_array(Some(&self.unites.vao));
+            gl.draw_elements_with_i32(Gl::TRIANGLES, self.unites.n, Gl::UNSIGNED_INT, 0);
+            stats.appels += 1;
+        }
 
         // 3 bis. Calques tactiques (zones sensibles, graphe des rues, parcours animé).
         if self.calque.n > 0 {
@@ -853,11 +867,9 @@ impl Renderer {
         self.stats = stats;
     }
 
-    /// Met à jour le maillage 3D du mobilier urbain (uniquement sur interaction, jamais dans `draw`).
-    pub fn maj_mobilier(&mut self, m: &pave_ville::Maillage) {
-        let gl = &self.gl;
+    fn envoyer_maillage_dyn(gl: &Gl, cible: &mut MaillageDynamique, m: &pave_ville::Maillage) {
         gl.bind_vertex_array(None);
-        gl.bind_buffer(Gl::ARRAY_BUFFER, Some(&self.mobilier.sommets));
+        gl.bind_buffer(Gl::ARRAY_BUFFER, Some(&cible.sommets));
         // SAFETY : vue utilisée immédiatement.
         unsafe {
             gl.buffer_data_with_array_buffer_view(
@@ -866,7 +878,7 @@ impl Renderer {
                 Gl::DYNAMIC_DRAW,
             );
         }
-        gl.bind_buffer(Gl::ELEMENT_ARRAY_BUFFER, Some(&self.mobilier.indices));
+        gl.bind_buffer(Gl::ELEMENT_ARRAY_BUFFER, Some(&cible.indices));
         // SAFETY : vue utilisée immédiatement.
         unsafe {
             gl.buffer_data_with_array_buffer_view(
@@ -875,7 +887,17 @@ impl Renderer {
                 Gl::DYNAMIC_DRAW,
             );
         }
-        self.mobilier.n = m.indices.len() as i32;
+        cible.n = m.indices.len() as i32;
+    }
+
+    /// Met à jour le maillage 3D du mobilier urbain (uniquement sur interaction, jamais dans `draw`).
+    pub fn maj_mobilier(&mut self, m: &pave_ville::Maillage) {
+        Self::envoyer_maillage_dyn(&self.gl, &mut self.mobilier, m);
+    }
+
+    /// Met à jour le maillage 3D des unités de police, véhicules et drones.
+    pub fn maj_unites(&mut self, m: &pave_ville::Maillage) {
+        Self::envoyer_maillage_dyn(&self.gl, &mut self.unites, m);
     }
 
     /// Met à jour les triangles des calques tactiques (uniquement sur changement d'état).

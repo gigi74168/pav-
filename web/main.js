@@ -226,6 +226,14 @@ async function demarrer() {
   });
   $('vitesse-sim').addEventListener('change', (e) => jeu.set_vitesse_sim(parseFloat(e.target.value)));
   $('btn-manif-reset').addEventListener('click', () => jeu.manif_reinitialiser());
+  $('choix-camp').addEventListener('change', (e) => {
+    jeu.set_camp(e.target.value);
+    $('actions-police').hidden = e.target.value !== 'police';
+  });
+  $('choix-difficulte').addEventListener('change', (e) => jeu.set_difficulte(e.target.value));
+  $('choix-doctrine').addEventListener('change', (e) => jeu.set_doctrine(e.target.value));
+  $('btn-ordre-police').addEventListener('click', () => jeu.deployer_barrage_cible());
+  $('btn-reserve').addEventListener('click', () => jeu.engager_reserve_cible());
   $('mob-fermer').addEventListener('click', () => { jeu.deselectionner(); majUiTactique(); });
   document.querySelectorAll('[data-mob]').forEach((b) => b.addEventListener('click', () => {
     jeu.action_selection(b.dataset.mob);
@@ -316,6 +324,12 @@ async function demarrer() {
         $('c-ralenti').textContent = (jeu.manif_ralentis() + jeu.manif_nasse()).toLocaleString('fr-FR');
         $('c-etire').textContent = formatDist(jeu.manif_etirement_m());
         $('c-avance').textContent = Math.round(jeu.manif_avancee_pct()) + ' %';
+        $('pol-unites').textContent = `${jeu.police_unites_actives()} / ${jeu.police_reserves()}`;
+        $('pol-rens').textContent = jeu.camp() === 'manifestants'
+          ? `${jeu.police_unites_reperees()} rep.`
+          : `${jeu.police_couverture_pct()} %`;
+        $('pol-radio').textContent = jeu.police_saturation_radio_pct() + ' %';
+        $('pol-mobile').textContent = jeu.police_saturation_mobile_pct() + ' %';
       }
       if ($('heure-auto').checked) { curseur.value = String(jeu.heure()); majHeure(); }
       stats.images = 0; stats.sim = 0; stats.rendu = 0; stats.debut = t;
