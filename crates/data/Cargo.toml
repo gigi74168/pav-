@@ -1,0 +1,12 @@
+[package]
+name = "pave-data"
+description = "Schémas et validation des données de Pavé (fichiers RON)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+serde.workspace = true
+ron.workspace = true

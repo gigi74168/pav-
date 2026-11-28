@@ -1,0 +1,32 @@
+[workspace]
+members = ["crates/*"]
+resolver = "3"
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.97"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/gigi74168/pav-"
+authors = ["Projet Pavé"]
+
+[workspace.dependencies]
+pave-sim = { path = "crates/sim" }
+pave-data = { path = "crates/data" }
+pave-render = { path = "crates/render" }
+pave-replay = { path = "crates/replay" }
+wasm-bindgen = "=0.2.130"
+js-sys = "0.3.107"
+web-sys = "0.3.107"
+serde = { version = "1.0.229", features = ["derive"] }
+ron = "0.12.3"
+criterion = { version = "0.8.2", default-features = false, features = ["cargo_bench_support"] }
+open = "5.4.5"
+
+# Profil de production : vitesse d'abord (priorité n°1), wasm-opt réduit ensuite la taille.
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = "debuginfo"

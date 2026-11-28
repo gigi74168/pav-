@@ -1,0 +1,134 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  RUST_VERSION: "1.97.0"
+  WASM_BINDGEN_VERSION: "0.2.130"
+  BINARYEN_VERSION: "version_125"
+
+jobs:
+  tests:
+    name: Tests natifs, clippy, déterminisme
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Rust
+        run: rustup toolchain install $RUST_VERSION --profile minimal --component rustfmt,clippy --target wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@v2
+      - name: Formatage
+        run: cargo fmt --all --check
+      - name: Clippy (natif)
+        run: cargo clippy --workspace --all-targets -- -D warnings
+      - name: Clippy (wasm)
+        run: cargo clippy -p pave-game -p pave-render -p pave-sim --target wasm32-unknown-unknown -- -D warnings
+      - name: Tests
+        run: cargo test --workspace
+      - name: Empreinte native (release) = référence
+        run: |
+          h=$(cargo run -q --release -p pave-bench --bin pave-headless -- sonde --graine 12345 --agents 1000 --ticks 200)
+          echo "natif release : $h / référence : $(cat scripts/golden.txt)"
+          test "$h" = "$(cat scripts/golden.txt)"
+
+  web:
+    name: Build web, budget de taille, test navigateur
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Rust
+        run: rustup toolchain install $RUST_VERSION --profile minimal --target wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@v2
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: wasm-bindgen@${{ env.WASM_BINDGEN_VERSION }}
+      - name: Binaryen (wasm-opt)
+        run: |
+          curl -sSL "https://github.com/WebAssembly/binaryen/releases/download/$BINARYEN_VERSION/binaryen-$BINARYEN_VERSION-x86_64-linux.tar.gz" | tar xz -C "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/binaryen-$BINARYEN_VERSION/bin" >> "$GITHUB_PATH"
+      - name: Outils Python/Node
+        run: |
+          pip install brotli
+          npm install
+          npx playwright install --with-deps chromium
+      - name: Build web + budget de taille
+        run: ./scripts/build-web.sh
+      - name: Déterminisme wasm = natif
+        run: node scripts/determinisme.mjs dist
+      - name: Lanceur avec le jeu embarqué
+        run: |
+          PAVE_DIST="$PWD/dist" cargo build --release -p pave
+          ./target/release/pave --sans-navigateur --port 8123 &
+          sleep 1
+          curl -sf http://127.0.0.1:8123/ | grep -q "Pavé"
+          curl -sfI http://127.0.0.1:8123/pkg/pave_game_bg.wasm | grep -qi "application/wasm"
+      - name: Test de fumée dans Chromium (via le lanceur)
+        run: node scripts/fumee.mjs http://127.0.0.1:8123/ 2000 5000
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist
+          path: dist
+
+  bench:
+    name: Benchmarks (alerte si régression > 10 %)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Rust
+        run: rustup toolchain install $RUST_VERSION --profile minimal
+      - uses: Swatinem/rust-cache@v2
+      - name: Référence (dernier passage sur main)
+        uses: actions/cache/restore@v4
+        with:
+          path: bench-reference.txt
+          key: bench-reference-${{ github.sha }}
+          restore-keys: bench-reference-
+      - name: Benchmarks
+        run: cargo bench -p pave-bench --bench sim -- --output-format bencher | tee bench-actuel.txt
+      - name: Comparaison (relance une fois en cas d'alerte, les machines partagées sont bruyantes)
+        run: |
+          if ! python3 scripts/compare_bench.py bench-reference.txt bench-actuel.txt; then
+            cargo bench -p pave-bench --bench sim -- --output-format bencher | tee bench-actuel.txt
+            python3 scripts/compare_bench.py bench-reference.txt bench-actuel.txt
+          fi
+      - name: Nouvelle référence
+        if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+        run: cp bench-actuel.txt bench-reference.txt
+      - if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+        uses: actions/cache/save@v4
+        with:
+          path: bench-reference.txt
+          key: bench-reference-${{ github.sha }}
+
+  deploiement:
+    name: Déploiement GitHub Pages
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+    needs: [tests, web, bench]
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist
+      - uses: actions/configure-pages@v5
+        with:
+          enablement: true
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: dist
+      - id: deploy
+        uses: actions/deploy-pages@v4

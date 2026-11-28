@@ -1,0 +1,23 @@
+[package]
+name = "pave-bench"
+description = "Benchmarks et simulation headless (équilibrage) de Pavé"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+pave-sim.workspace = true
+
+[dev-dependencies]
+criterion.workspace = true
+
+[[bin]]
+name = "pave-headless"
+path = "src/bin/headless.rs"
+
+[[bench]]
+name = "sim"
+harness = false

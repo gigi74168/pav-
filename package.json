@@ -1,0 +1,9 @@
+{
+  "name": "pave-outils",
+  "private": true,
+  "description": "Outils de test uniquement (le jeu lui-même n'utilise aucun paquet npm).",
+  "type": "module",
+  "devDependencies": {
+    "playwright": "1.63.0"
+  }
+}

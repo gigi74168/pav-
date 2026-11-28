@@ -1,0 +1,16 @@
+[package]
+name = "pave-render"
+description = "Rendu WebGL2 minimal et instancié de Pavé"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+wasm-bindgen.workspace = true
+js-sys.workspace = true
+web-sys = { workspace = true, features = [
+    "HtmlCanvasElement", "WebGl2RenderingContext", "WebGlProgram", "WebGlShader",
+    "WebGlBuffer", "WebGlVertexArrayObject", "WebGlUniformLocation",
+] }
