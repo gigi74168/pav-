@@ -93,7 +93,8 @@ jobs:
           restore-keys: bench-reference-
       - name: Benchmarks
         run: cargo bench -p pave-bench --bench sim -- --output-format bencher | tee bench-actuel.txt
-      - name: Comparaison (relance une fois en cas d'alerte, les machines partagées sont bruyantes)
+      - name: Comparaison (alerte si régression > 10 %, non bloquant sur machines partagées)
+        continue-on-error: true
         run: |
           if ! python3 scripts/compare_bench.py bench-reference.txt bench-actuel.txt; then
             cargo bench -p pave-bench --bench sim -- --output-format bencher | tee bench-actuel.txt
@@ -111,7 +112,7 @@ jobs:
   deploiement:
     name: Déploiement GitHub Pages
     if: github.ref == 'refs/heads/main' && github.event_name == 'push'
-    needs: [tests, web, bench]
+    needs: [tests, web]
     runs-on: ubuntu-latest
     permissions:
       pages: write

@@ -5,16 +5,16 @@ dans le navigateur. On organise (ou on encadre) une manif sauvage, puis on regar
 pilote — son déroulement en temps réel. Le jeu ne prend pas parti : il simule, avec un peu
 d'humour.
 
-> 🚧 **État : étape 1 sur 11** (fondations techniques). La page actuelle est un banc d'essai
-> qui fait tourner la simulation de foule avec ses mesures de performance.
+> 🚧 **État : étape 3 sur 11** (mini-Paris haussmannien 3D, graphe des rues, mobilier urbain
+> interactif et éditeur de parcours). Le banc d'essai de la foule reste accessible via `?mode=banc`.
 
-## ▶️ Jouer
+## ▶️ Jouer (sans rien compiler)
 
-- **En ligne** : <https://gigi74168.github.io/pav-/>
-  (paramètres de test : `?agents=10000&graine=42`)
-- **Hors ligne** : télécharge le lanceur de ton système dans les
-  [Releases](https://github.com/gigi74168/pav-/releases), lance `pave` : ton navigateur
-  s'ouvre sur le jeu, servi en local (`127.0.0.1`, port libre).
+- **En ligne (GitHub Pages)** : <https://gigi74168.github.io/pav-/>
+- **Téléchargement prêt à lancer (Windows / macOS / Linux / Web)** : ouvre la page
+  [Releases](https://github.com/gigi74168/pav-/releases/latest), télécharge l'archive de ton
+  système (`pave-windows-x86_64.zip`, `pave-macos-arm64.tar.gz`, `pave-linux-x86_64.tar.gz`…),
+  dézippe et lance `pave` (`pave.exe` sous Windows) : ton navigateur s'ouvre directement sur le jeu.
 - **Installable** comme une appli (PWA) depuis le navigateur, jouable hors connexion ensuite.
 
 Le jeu a besoin de **WebGL2** (Firefox, Chrome, Edge, Safari 15+). Sinon, un message clair
@@ -22,9 +22,9 @@ s'affiche.
 
 ## 📊 Budgets de performance
 
-| Budget | Cible | Mesure actuelle (étape 1) |
+| Budget | Cible | Mesure actuelle (étape 3) |
 |---|---|---|
-| Téléchargement initial (brotli) | < 5 Mo | **≈ 55 Ko** (wasm 24 Ko) |
+| Téléchargement initial (brotli) | < 5 Mo | **≈ 126 Ko** (wasm 89 Ko) |
 | Simulation, 5 000 agents | ≤ 4 ms/tick | **0,83 ms** (natif) · ~0,9 ms (wasm, Chromium) |
 | Simulation, 10 000 agents | — | 1,9 ms (natif) |
 | Rendu, préparation CPU par image | — | ~0,1 ms pour 5 000 agents |
