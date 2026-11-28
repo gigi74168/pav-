@@ -1,11 +1,18 @@
 name: Release
 
-# Publie les lanceurs (jeu embarqué) pour Windows, macOS et Linux.
-# Sur un tag vX.Y.Z : release GitHub. À la main (workflow_dispatch) : simples artefacts.
+# Publie automatiquement les lanceurs prêts à l'emploi (jeu embarqué, rien à compiler)
+# pour Windows, macOS, Linux + le dossier web zippé :
+# - À chaque push sur `main` : met à jour la pré-release `derniere` (téléchargement direct)
+# - Sur un tag `v*` : crée une release GitHub versionnée
 on:
   push:
+    branches: [main]
     tags: ["v*"]
   workflow_dispatch:
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: true
 
 env:
   CARGO_TERM_COLOR: always
@@ -28,10 +35,16 @@ jobs:
           echo "$RUNNER_TEMP/binaryen-$BINARYEN_VERSION/bin" >> "$GITHUB_PATH"
           pip install brotli
       - run: ./scripts/build-web.sh
+      - name: Archive web prête à héberger
+        run: (cd dist && zip -qr ../pave-web.zip .)
       - uses: actions/upload-artifact@v4
         with:
           name: dist
           path: dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pave-web
+          path: pave-web.zip
 
   lanceur:
     needs: web
@@ -73,8 +86,8 @@ jobs:
           path: pave-${{ matrix.nom }}.*
 
   publication:
-    if: startsWith(github.ref, 'refs/tags/v')
-    needs: lanceur
+    if: startsWith(github.ref, 'refs/tags/v') || github.ref == 'refs/heads/main'
+    needs: [web, lanceur]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -83,7 +96,26 @@ jobs:
         with:
           pattern: pave-*
           merge-multiple: true
-      - uses: softprops/action-gh-release@v2
+      - name: Publication release versionnée (tag v*)
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
         with:
           files: pave-*
           generate_release_notes: true
+      - name: Mise à jour de la version prête à télécharger (main)
+        if: github.ref == 'refs/heads/main'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: derniere
+          target_commitish: ${{ github.sha }}
+          name: "Pavé — dernière version compilée (prête à lancer)"
+          body: |
+            Binaires compilés automatiquement depuis `main` — **rien à compiler** :
+            - **Windows** : télécharge `pave-windows-x86_64.zip`, dézippe et double-clique sur `pave.exe` (le jeu s'ouvre dans ton navigateur).
+            - **macOS (Apple Silicon M1/M2/M3/M4)** : `pave-macos-arm64.tar.gz` → lance `./pave`.
+            - **macOS (Intel)** : `pave-macos-x86_64.tar.gz` → lance `./pave`.
+            - **Linux** : `pave-linux-x86_64.tar.gz` → lance `./pave`.
+            - **Version web statique** : `pave-web.zip` (prête à héberger sur n'importe quel serveur HTTP).
+          prerelease: true
+          make_latest: "true"
+          files: pave-*
