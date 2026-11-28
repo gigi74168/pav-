@@ -6,16 +6,16 @@ use crate::{SommetSol, rgba};
 use pave_data::carte::{Carte, FormeCompilee};
 use pave_data::geo::{self, V2};
 
-pub const BANLIEUE: u32 = rgba(196, 189, 174, 255);
-pub const BASE: u32 = rgba(226, 218, 200, 255);
-pub const PARC: u32 = rgba(132, 168, 102, 255);
-pub const QUAI: u32 = rgba(182, 172, 152, 255);
-pub const EAU: u32 = rgba(76, 128, 160, 255);
-pub const TROTTOIR_C: u32 = rgba(218, 210, 192, 255);
-pub const BITUME: u32 = rgba(96, 100, 108, 255);
-pub const BITUME_CLAIR: u32 = rgba(124, 126, 132, 255);
-pub const PAVES: u32 = rgba(198, 187, 166, 255);
-pub const PERIPHERIQUE: u32 = rgba(108, 112, 120, 255);
+pub const BANLIEUE: u32 = rgba(168, 162, 150, 255);
+pub const BASE: u32 = rgba(182, 175, 160, 255);
+pub const PARC: u32 = rgba(104, 146, 78, 255);
+pub const QUAI: u32 = rgba(170, 158, 136, 255);
+pub const EAU: u32 = rgba(58, 104, 128, 255);
+pub const TROTTOIR_C: u32 = rgba(178, 172, 160, 255);
+pub const BITUME: u32 = rgba(78, 82, 90, 255);
+pub const BITUME_CLAIR: u32 = rgba(96, 98, 104, 255);
+pub const PAVES: u32 = rgba(164, 154, 138, 255);
+pub const PERIPHERIQUE: u32 = rgba(84, 88, 96, 255);
 
 pub const MAT_UNI: u32 = 0;
 pub const MAT_EAU: u32 = 1;

@@ -22,7 +22,7 @@
 <!-- ==================== HUD SUPÉRIEUR ==================== -->
 <header id="hud-haut" class="hud-surface">
   <div class="hud-marque">
-    <button type="button" id="btn-menu" class="btn-logo" title="Ouvrir le menu principal">PAVÉ</button>
+    <button type="button" id="btn-menu" class="btn-logo" title="Menu (Échap)">PAVÉ</button>
     <span id="version" class="discret mono"></span>
     <span id="chrono-partie" class="chrono mono carte-seul" title="Temps restant">15:00</span>
     <span id="heure-badge" class="badge-heure mono carte-seul">16 h 00</span>
@@ -201,28 +201,11 @@
     </section>
 
     <section class="groupe-tiroir">
-      <h3>Lumière, Qualité &amp; Accessibilité</h3>
+      <h3>Lumière</h3>
       <div class="ligne" id="bloc-heure">
         <label for="heure" class="etq-mini">Heure <b id="heure-texte">16 h 00</b></label>
         <input id="heure" type="range" min="7" max="23" step="0.25" value="16">
         <label class="case"><input id="heure-auto" type="checkbox"> Auto</label>
-      </div>
-      <div class="ligne">
-        <label class="etq-mini" for="choix-qualite">Qualité</label>
-        <select id="choix-qualite" aria-label="Qualité graphique">
-          <option value="auto" selected>Auto (adaptatif)</option>
-          <option value="eleve">Élevée</option>
-          <option value="moyen">Moyenne</option>
-          <option value="bas">Basse</option>
-        </select>
-      </div>
-      <div class="ligne">
-        <label class="etq-mini" for="taille-texte">Texte <b id="taille-texte-val">15 px</b></label>
-        <input id="taille-texte" type="range" min="13" max="20" step="1" value="15">
-      </div>
-      <div class="ligne">
-        <label class="case"><input id="opt-daltonien" type="checkbox"> Daltonien</label>
-        <label class="case"><input id="opt-contraste" type="checkbox"> Contraste élevé</label>
       </div>
     </section>
 
@@ -341,93 +324,275 @@
   </div>
 </aside>
 
-<!-- ==================== MENU PRINCIPAL JEU VIDÉO ==================== -->
-<div id="menu-accueil" class="ecran-titre carte-seul" hidden>
-  <div class="panneau-titre">
-    <div class="titre-header">
-      <h1>PAVÉ</h1>
-      <p class="sous-titre">Stratégie &amp; simulation de manifestation dans un mini-Paris haussmannien en 3D.</p>
+<!-- ==================== ÉCRANS DE MENU (titre → réglages → préparation → briefing) ==================== -->
+<div id="ecran-titre" class="ecran carte-seul" hidden>
+  <div class="titre-colonne">
+    <div class="logo-bloc">
+      <span class="logo-pave" aria-hidden="true"></span>
+      <h1 class="logo-titre">PAVÉ</h1>
+      <p class="logo-sous">Stratégie de manifestation dans le Paris haussmannien</p>
     </div>
-
-    <div class="cartes-mode" role="radiogroup" aria-label="Mode de jeu">
-      <button type="button" class="carte-mode actif" data-mode="solo_manif">
-        <span class="ico">✊</span>
-        <div>
-          <strong>Solo — Manifestants</strong>
-          <small>Tracez l'itinéraire, utilisez le métro et gagnez l'opinion publique.</small>
-        </div>
-      </button>
-      <button type="button" class="carte-mode" data-mode="solo_police">
-        <span class="ico">🛡</span>
-        <div>
-          <strong>Solo — Forces de l'ordre</strong>
-          <small>Déployez barrages, réserves et drones tout en maîtrisant la tension.</small>
-        </div>
-      </button>
-      <button type="button" class="carte-mode" data-mode="duel">
-        <span class="ico">⚔</span>
-        <div>
-          <strong>Duel à deux (même écran)</strong>
-          <small>Préparation secrète par camp puis affrontement tactique en direct.</small>
-        </div>
-      </button>
-      <button type="button" class="carte-mode" data-mode="spectateur">
-        <span class="ico">👁</span>
-        <div>
-          <strong>Spectateur IA vs IA</strong>
-          <small>Caméra cinématique jusqu'à ×8 avec les unes de presse en direct.</small>
-        </div>
-      </button>
-    </div>
-    <input type="hidden" id="menu-mode" value="solo_manif">
-
-    <div class="reglages-rapides">
-      <div>
-        <span class="etq-mini">Durée</span>
-        <div class="pilules" data-cible="menu-duree">
-          <button type="button" data-val="rapide">5 min</button>
-          <button type="button" data-val="normale" class="actif">15 min</button>
-          <button type="button" data-val="longue">25 min</button>
-        </div>
-        <input type="hidden" id="menu-duree" value="normale">
-      </div>
-      <div>
-        <span class="etq-mini">Difficulté IA</span>
-        <div class="pilules" data-cible="menu-diff">
-          <button type="button" data-val="facile">Facile</button>
-          <button type="button" data-val="normal" class="actif">Normal</button>
-          <button type="button" data-val="difficile">Difficile</button>
-          <button type="button" data-val="ultra">Ultra</button>
-        </div>
-        <input type="hidden" id="menu-diff" value="normal">
-      </div>
-    </div>
-
-    <details class="avance-menu">
-      <summary>Scénario, graine &amp; options</summary>
-      <div class="grille-menu">
-        <label>Scénario
-          <select id="menu-scenario">
-            <option value="aleatoire" selected>🎲 Tirage au hasard</option>
-            <option value="classique">Classique Est-Parisien</option>
-            <option value="institutions">Pression sur les institutions</option>
-            <option value="ponts">La traversée de Paris</option>
-          </select>
-        </label>
-        <label>Graine (déterministe)
-          <input id="menu-graine" type="number" min="1" max="999999" value="1">
-        </label>
-        <label class="case"><input id="menu-metro" type="checkbox" checked> Option Métro</label>
-        <label class="case"><input id="menu-leurre" type="checkbox" checked> Option Fausses pistes</label>
-      </div>
-    </details>
-
-    <div class="actions-titre">
-      <button type="button" id="btn-lancer-partie" class="btn-primaire grand">Lancer la manifestation</button>
-      <button type="button" id="btn-fermer-menu" class="btn-sec">Explorer librement</button>
-    </div>
+    <nav class="menu-vertical" aria-label="Menu principal">
+      <button type="button" class="item-menu principal" id="btn-titre-jouer"><span>Jouer</span><small>Préparer une partie</small></button>
+      <button type="button" class="item-menu" id="btn-titre-reglages"><span>Réglages</span><small>Graphismes, son, interface</small></button>
+      <button type="button" class="item-menu" id="btn-titre-aide"><span>Comment jouer</span><small>Les bases en 1 minute</small></button>
+      <button type="button" class="item-menu" id="btn-titre-explorer"><span>Explorer Paris</span><small>Balade libre, sans partie</small></button>
+    </nav>
+    <p class="titre-pied discret"><span id="titre-version"></span> · Jeu libre MIT/Apache · <a href="?mode=banc">Banc d'essai</a></p>
   </div>
 </div>
+
+<!-- Réglages (premier lancement, menu titre ou pause) -->
+<div id="ecran-reglages" class="ecran voile carte-seul" hidden>
+  <div class="panneau-menu large" role="dialog" aria-labelledby="reglages-titre">
+    <header class="panneau-entete">
+      <div>
+        <p class="surtitre" id="reglages-surtitre">Réglages</p>
+        <h2 id="reglages-titre">Règle ton jeu</h2>
+        <p id="reglages-bienvenue" class="discret" hidden>Bienvenue dans Pavé ! Choisis tes réglages une fois pour toutes — tu pourras les changer à tout moment avec <kbd>Échap</kbd>.</p>
+      </div>
+    </header>
+    <div class="onglets" role="tablist">
+      <button type="button" role="tab" class="onglet actif" data-onglet="graphismes">Graphismes</button>
+      <button type="button" role="tab" class="onglet" data-onglet="son">Son</button>
+      <button type="button" role="tab" class="onglet" data-onglet="interface">Interface</button>
+      <button type="button" role="tab" class="onglet" data-onglet="commandes">Commandes</button>
+    </div>
+    <div class="panneau-corps">
+      <section class="page-onglet" data-page="graphismes">
+        <div class="ligne-reglage">
+          <div><strong>Qualité graphique</strong><small>« Auto » s'adapte à ton appareil en continu.</small></div>
+          <select id="choix-qualite" aria-label="Qualité graphique">
+            <option value="auto" selected>Auto (adaptatif)</option>
+            <option value="eleve">Élevée</option>
+            <option value="moyen">Moyenne</option>
+            <option value="bas">Basse (vieux PC, mobile)</option>
+          </select>
+        </div>
+        <div class="ligne-reglage">
+          <div><strong>Résolution</strong><small>Moins = plus fluide. <b id="resolution-val" class="mono">100 %</b></small></div>
+          <input id="reglage-resolution" type="range" min="50" max="100" step="5" value="100">
+        </div>
+        <div class="ligne-reglage">
+          <div><strong>Ombres portées</strong><small>Ombres des immeubles, arbres et monuments.</small></div>
+          <label class="interrupteur"><input id="reglage-ombres" type="checkbox" checked><i></i></label>
+        </div>
+        <div class="ligne-reglage">
+          <div><strong>Heure au lancement</strong><small>Lumière du jour au début d'une balade libre.</small></div>
+          <select id="reglage-heure">
+            <option value="10">Matin (10 h)</option>
+            <option value="15" selected>Après-midi (15 h)</option>
+            <option value="19.2">Coucher de soleil (19 h)</option>
+            <option value="21.5">Nuit (21 h 30)</option>
+          </select>
+        </div>
+      </section>
+      <section class="page-onglet" data-page="son" hidden>
+        <div class="ligne-reglage">
+          <div><strong>Musique procédurale</strong><small>Composée en direct, elle suit la tension de la rue.</small></div>
+          <label class="interrupteur"><input id="reglage-musique" type="checkbox"><i></i></label>
+        </div>
+        <div class="ligne-reglage">
+          <div><strong>Volume</strong><small><b id="volume-val" class="mono">70 %</b></small></div>
+          <input id="reglage-volume" type="range" min="0" max="100" step="5" value="70">
+        </div>
+      </section>
+      <section class="page-onglet" data-page="interface" hidden>
+        <div class="ligne-reglage">
+          <div><strong>Taille du texte</strong><small><b id="taille-texte-val" class="mono">15 px</b></small></div>
+          <input id="taille-texte" type="range" min="13" max="20" step="1" value="15">
+        </div>
+        <div class="ligne-reglage">
+          <div><strong>Noms des lieux</strong><small>Étiquettes des places et monuments sur la carte.</small></div>
+          <label class="interrupteur"><input id="reglage-etiquettes" type="checkbox" checked><i></i></label>
+        </div>
+        <div class="ligne-reglage">
+          <div><strong>Compteur d'images/s</strong><small>Affiche les performances en haut à droite.</small></div>
+          <label class="interrupteur"><input id="reglage-fps" type="checkbox"><i></i></label>
+        </div>
+        <div class="ligne-reglage">
+          <div><strong>Mode daltonien</strong><small>Palette des groupes adaptée (Okabe-Ito).</small></div>
+          <label class="interrupteur"><input id="opt-daltonien" type="checkbox"><i></i></label>
+        </div>
+        <div class="ligne-reglage">
+          <div><strong>Contraste élevé</strong><small>Panneaux opaques, bordures marquées.</small></div>
+          <label class="interrupteur"><input id="opt-contraste" type="checkbox"><i></i></label>
+        </div>
+      </section>
+      <section class="page-onglet" data-page="commandes" hidden>
+        <div class="grille-touches">
+          <div><kbd>Clic gauche</kbd> glisser<span>Déplacer la carte</span></div>
+          <div><kbd>Clic droit</kbd> glisser<span>Tourner / incliner</span></div>
+          <div><kbd>Molette</kbd><span>Zoomer</span></div>
+          <div><kbd>Z Q S D</kbd> / flèches<span>Se déplacer</span></div>
+          <div><kbd>A</kbd> <kbd>E</kbd><span>Tourner la caméra</span></div>
+          <div><kbd>R</kbd> <kbd>F</kbd><span>Incliner / vue de dessus</span></div>
+          <div><kbd>Espace</kbd><span>Pause / reprendre</span></div>
+          <div><kbd>Échap</kbd><span>Menu pause</span></div>
+          <div><kbd>2 doigts</kbd><span>Pincer pour zoomer (tactile)</span></div>
+        </div>
+      </section>
+    </div>
+    <footer class="panneau-pied">
+      <button type="button" id="btn-reglages-defaut" class="btn-fantome">Valeurs par défaut</button>
+      <button type="button" id="btn-reglages-ok" class="btn-primaire">Valider</button>
+    </footer>
+  </div>
+</div>
+
+<!-- Préparation de partie -->
+<div id="ecran-preparation" class="ecran voile carte-seul" hidden>
+  <div class="panneau-menu large" role="dialog" aria-labelledby="prep-titre">
+    <header class="panneau-entete">
+      <div>
+        <p class="surtitre">Nouvelle partie</p>
+        <h2 id="prep-titre">Prépare ta manifestation</h2>
+      </div>
+    </header>
+    <div class="panneau-corps">
+      <h3 class="etape-titre"><span>1</span> Mode de jeu</h3>
+      <div class="cartes-mode" role="radiogroup" aria-label="Mode de jeu">
+        <button type="button" class="carte-mode actif" data-mode="solo_manif">
+          <span class="ico">✊</span><strong>Manifestants</strong>
+          <small>Trace l'itinéraire, mobilise le métro, gagne l'opinion.</small>
+        </button>
+        <button type="button" class="carte-mode" data-mode="solo_police">
+          <span class="ico">🛡</span><strong>Forces de l'ordre</strong>
+          <small>Encadre le cortège, place les barrages, garde la tension basse.</small>
+        </button>
+        <button type="button" class="carte-mode" data-mode="duel">
+          <span class="ico">⚔</span><strong>Duel à deux</strong>
+          <small>Même écran : chacun prépare son camp en secret.</small>
+        </button>
+        <button type="button" class="carte-mode" data-mode="spectateur">
+          <span class="ico">👁</span><strong>Spectateur</strong>
+          <small>L'IA contre l'IA, caméra cinéma et unes en direct.</small>
+        </button>
+      </div>
+      <input type="hidden" id="menu-mode" value="solo_manif">
+
+      <h3 class="etape-titre"><span>2</span> Scénario</h3>
+      <div class="cartes-scenario" role="radiogroup" aria-label="Scénario">
+        <button type="button" class="carte-scenario actif" data-scenario="classique">
+          <strong>Le grand classique</strong><small>République → Bastille → Nation. Larges boulevards, idéal pour débuter.</small>
+        </button>
+        <button type="button" class="carte-scenario" data-scenario="institutions">
+          <strong>Pression sur les institutions</strong><small>Vers les ministères et l'Assemblée : zones sensibles partout.</small>
+        </button>
+        <button type="button" class="carte-scenario" data-scenario="ponts">
+          <strong>La traversée de Paris</strong><small>Ponts et goulets : chaque pont peut tout bloquer.</small>
+        </button>
+        <button type="button" class="carte-scenario" data-scenario="aleatoire">
+          <strong>🎲 Surprise</strong><small>Le hasard choisit (selon la graine).</small>
+        </button>
+      </div>
+      <input type="hidden" id="menu-scenario" value="classique">
+
+      <h3 class="etape-titre"><span>3</span> Règles</h3>
+      <div class="reglages-rapides">
+        <div>
+          <span class="etq-mini">Durée</span>
+          <div class="pilules" data-cible="menu-duree">
+            <button type="button" data-val="rapide">5 min</button>
+            <button type="button" data-val="normale" class="actif">15 min</button>
+            <button type="button" data-val="longue">25 min</button>
+          </div>
+          <input type="hidden" id="menu-duree" value="normale">
+        </div>
+        <div>
+          <span class="etq-mini">Difficulté de l'IA</span>
+          <div class="pilules" data-cible="menu-diff">
+            <button type="button" data-val="facile">Facile</button>
+            <button type="button" data-val="normal" class="actif">Normal</button>
+            <button type="button" data-val="difficile">Difficile</button>
+            <button type="button" data-val="ultra">Ultra</button>
+          </div>
+          <input type="hidden" id="menu-diff" value="normal">
+        </div>
+        <div class="ligne options-partie">
+          <label class="case"><input id="menu-metro" type="checkbox" checked> 🚇 Option Métro</label>
+          <label class="case"><input id="menu-leurre" type="checkbox" checked> 🎭 Fausses pistes</label>
+          <label class="case graine">Graine <input id="menu-graine" type="number" min="1" max="999999" value="1"></label>
+        </div>
+      </div>
+    </div>
+    <footer class="panneau-pied">
+      <button type="button" id="btn-prep-retour" class="btn-fantome">← Retour</button>
+      <button type="button" id="btn-lancer-partie" class="btn-primaire grand">Lancer la partie ▶</button>
+    </footer>
+  </div>
+</div>
+
+<!-- Briefing avant le coup d'envoi -->
+<div id="ecran-briefing" class="ecran voile leger carte-seul" hidden>
+  <div class="panneau-menu" role="dialog" aria-labelledby="brief-titre">
+    <header class="panneau-entete">
+      <div>
+        <p class="surtitre" id="brief-mode">Briefing</p>
+        <h2 id="brief-titre">Scénario</h2>
+      </div>
+    </header>
+    <div class="panneau-corps">
+      <div class="brief-objectif">
+        <span>🎯 Ton objectif</span>
+        <p id="brief-objectif"></p>
+      </div>
+      <div class="brief-parcours">
+        <span>📍 Parcours</span>
+        <p id="brief-parcours"></p>
+      </div>
+      <ul class="brief-astuces" id="brief-astuces"></ul>
+    </div>
+    <footer class="panneau-pied">
+      <span class="discret" id="brief-regles"></span>
+      <button type="button" id="btn-brief-go" class="btn-primaire grand">C'est parti !</button>
+    </footer>
+  </div>
+</div>
+
+<!-- Comment jouer -->
+<div id="ecran-aide" class="ecran voile carte-seul" hidden>
+  <div class="panneau-menu" role="dialog" aria-labelledby="aide-titre">
+    <header class="panneau-entete">
+      <div>
+        <p class="surtitre">Comment jouer</p>
+        <h2 id="aide-titre">Les bases en 1 minute</h2>
+      </div>
+    </header>
+    <div class="panneau-corps aide-corps">
+      <div class="aide-bloc"><b>1</b><div><strong>Choisis ton camp</strong><p>Manifestants : amener le cortège au bout du parcours en gardant l'opinion de ton côté. Police : encadrer sans faire monter la tension.</p></div></div>
+      <div class="aide-bloc"><b>2</b><div><strong>Trace et ajuste le parcours</strong><p>Outil 📍 Parcours : clique une rue pour ajouter une étape, glisse un jalon pour dévier. Évite les rues étroites et les ponts bouchés.</p></div></div>
+      <div class="aide-bloc"><b>3</b><div><strong>Agis au bon moment</strong><p>🚇 Métro pour des renforts, 🎭 Leurre pour tromper la police, 🛡 Barrages et réserves côté forces de l'ordre.</p></div></div>
+      <div class="aide-bloc"><b>4</b><div><strong>Surveille l'opinion et la tension</strong><p>Les jauges en haut décident de la victoire. Les médias commentent tout en direct : lis les unes !</p></div></div>
+    </div>
+    <footer class="panneau-pied">
+      <span></span>
+      <button type="button" id="btn-aide-ok" class="btn-primaire">Compris</button>
+    </footer>
+  </div>
+</div>
+
+<!-- Menu pause en partie -->
+<div id="menu-pause" class="ecran voile carte-seul" hidden>
+  <div class="panneau-menu etroit" role="dialog" aria-labelledby="pause-titre">
+    <header class="panneau-entete centre">
+      <div>
+        <p class="surtitre">Partie en pause</p>
+        <h2 id="pause-titre">Pause</h2>
+      </div>
+    </header>
+    <nav class="menu-vertical compact">
+      <button type="button" class="item-menu principal" id="btn-pause-reprendre"><span>Reprendre</span></button>
+      <button type="button" class="item-menu" id="btn-pause-reglages"><span>Réglages</span></button>
+      <button type="button" class="item-menu" id="btn-pause-aide"><span>Comment jouer</span></button>
+      <button type="button" class="item-menu" id="btn-pause-recommencer"><span>Recommencer</span></button>
+      <button type="button" class="item-menu" id="btn-pause-quitter"><span>Quitter vers le menu</span></button>
+    </nav>
+  </div>
+</div>
+
+<div id="compteur-fps" class="compteur-fps mono" hidden>– i/s</div>
+<div id="vignette" aria-hidden="true"></div>
 
 <!-- Voile de passation Duel -->
 <div id="voile-duel" class="modale" hidden>
@@ -470,8 +635,10 @@
 
 <div id="chargement" role="status">
   <div class="loader-box">
+    <span class="logo-pave" aria-hidden="true"></span>
     <strong>PAVÉ</strong>
-    <span>Construction du Grand Paris haussmannien…</span>
+    <span id="chargement-texte">Construction du Grand Paris haussmannien…</span>
+    <i class="loader-barre"><b></b></i>
   </div>
 </div>
 <div id="erreur" role="alert" hidden>

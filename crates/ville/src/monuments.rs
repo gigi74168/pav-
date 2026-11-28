@@ -8,10 +8,10 @@ use crate::rgba;
 use pave_data::carte::{Carte, Monument};
 use pave_data::geo::{self, V2};
 
-const PIERRE: u32 = rgba(234, 224, 200, 255);
-const PIERRE_CLAIRE: u32 = rgba(244, 237, 218, 255);
-const PIERRE_CHAUDE: u32 = rgba(226, 212, 184, 255);
-const PIERRE_OMBRE: u32 = rgba(196, 184, 162, 255);
+const PIERRE: u32 = rgba(216, 204, 180, 255);
+const PIERRE_CLAIRE: u32 = rgba(228, 218, 196, 255);
+const PIERRE_CHAUDE: u32 = rgba(208, 190, 160, 255);
+const PIERRE_OMBRE: u32 = rgba(176, 164, 144, 255);
 const GRANIT_ROSE: u32 = rgba(212, 174, 140, 255);
 const ARDOISE: u32 = rgba(76, 86, 102, 255);
 const ARDOISE_CLAIRE: u32 = rgba(98, 110, 128, 255);
@@ -21,7 +21,7 @@ const OR: u32 = rgba(232, 188, 68, 255);
 const VERRE: u32 = rgba(108, 146, 172, 255);
 const VERRE_SOMBRE: u32 = rgba(44, 54, 68, 255);
 const FER: u32 = rgba(38, 42, 50, 255);
-const EAU: u32 = rgba(96, 154, 184, 255);
+const EAU: u32 = rgba(72, 128, 152, 255);
 const FLAMME: u32 = rgba(246, 152, 42, 255);
 const BLEU: u32 = rgba(36, 72, 162, 255);
 const BLANC: u32 = rgba(244, 244, 244, 255);
@@ -60,6 +60,173 @@ fn drapeau(m: &mut Maillage, r: &Repere, x: f32, y: f32, z: f32) {
             c,
         );
     }
+}
+
+/// Statue drapée en pied (Marianne, allégories) : robe évasée, buste, épaules, bras,
+/// tête et coiffe. `h` = hauteur totale, `bras_leve` : bras droit tendu vers le ciel.
+fn statue_drapee(
+    m: &mut Maillage,
+    r: &Repere,
+    c: [f32; 3],
+    h: f32,
+    coul: u32,
+    clair: u32,
+    bras_leve: bool,
+) {
+    let [x, y, z] = c;
+    // Robe drapée : cône évasé + plis verticaux
+    m.cone_tronque(r, [x, y, z], 0.19 * h, 0.105 * h, 0.50 * h, 14, coul);
+    for k in 0..7 {
+        let (sn, cs) = geo::sin_cos(k as f32 * 0.898 + 0.3);
+        m.boite(
+            r,
+            [x + cs * 0.15 * h, y + sn * 0.15 * h, z],
+            [0.018 * h, 0.018 * h],
+            0.40 * h,
+            clair,
+        );
+    }
+    // Ceinture, buste et épaules
+    m.cylindre(r, [x, y, z + 0.50 * h], 0.11 * h, 0.025 * h, 12, clair);
+    m.tronc(
+        r,
+        [x, y, z + 0.52 * h],
+        0.085 * h,
+        0.075 * h,
+        0.21 * h,
+        coul,
+    );
+    m.boite(
+        r,
+        [x, y, z + 0.70 * h],
+        [0.06 * h, 0.13 * h],
+        0.05 * h,
+        coul,
+    );
+    // Cou, tête, coiffe
+    m.cylindre(r, [x, y, z + 0.75 * h], 0.030 * h, 0.04 * h, 8, coul);
+    m.dome(r, [x, y, z + 0.785 * h], 0.055 * h, 0.075 * h, 10, 3, clair);
+    m.cylindre(r, [x, y, z + 0.765 * h], 0.056 * h, 0.022 * h, 10, clair);
+    // Bonnet phrygien (cône incliné vers l'avant)
+    m.cone_tronque(
+        r,
+        [x + 0.012 * h, y, z + 0.835 * h],
+        0.05 * h,
+        0.012 * h,
+        0.07 * h,
+        8,
+        coul,
+    );
+    // Bras gauche le long du corps (tient la table des Droits de l'Homme)
+    m.boite(
+        r,
+        [x + 0.02 * h, y + 0.125 * h, z + 0.48 * h],
+        [0.025 * h, 0.025 * h],
+        0.24 * h,
+        coul,
+    );
+    m.boite(
+        r,
+        [x + 0.07 * h, y + 0.12 * h, z + 0.40 * h],
+        [0.02 * h, 0.07 * h],
+        0.13 * h,
+        clair,
+    );
+    if bras_leve {
+        // Bras droit levé, rameau d'olivier en or
+        m.boite(
+            r,
+            [x + 0.01 * h, y - 0.13 * h, z + 0.70 * h],
+            [0.025 * h, 0.025 * h],
+            0.30 * h,
+            coul,
+        );
+        m.cone_tronque(
+            r,
+            [x + 0.01 * h, y - 0.13 * h, z + 1.0 * h],
+            0.035 * h,
+            0.0,
+            0.14 * h,
+            6,
+            OR,
+        );
+        for k in 0..3 {
+            let dz = 0.95 * h + k as f32 * 0.04 * h;
+            m.boite(
+                r,
+                [x + 0.01 * h, y - 0.13 * h, z + dz],
+                [0.06 * h, 0.012 * h],
+                0.012 * h,
+                OR,
+            );
+        }
+    } else {
+        m.boite(
+            r,
+            [x + 0.03 * h, y - 0.125 * h, z + 0.48 * h],
+            [0.025 * h, 0.025 * h],
+            0.24 * h,
+            coul,
+        );
+    }
+}
+
+/// Lion couché en bronze (corps, pattes, tête à crinière, queue).
+fn lion(m: &mut Maillage, r: &Repere, c: [f32; 3], l: f32, coul: u32, clair: u32) {
+    let [x, y, z] = c;
+    m.boite(
+        r,
+        [x, y, z + 0.10 * l],
+        [0.42 * l, 0.17 * l],
+        0.24 * l,
+        coul,
+    ); // corps
+    m.boite(
+        r,
+        [x - 0.36 * l, y, z + 0.10 * l],
+        [0.10 * l, 0.15 * l],
+        0.26 * l,
+        coul,
+    ); // arrière-train
+    for sy in [-1.0f32, 1.0] {
+        m.boite(
+            r,
+            [x + 0.42 * l, y + sy * 0.09 * l, z],
+            [0.16 * l, 0.05 * l],
+            0.09 * l,
+            clair,
+        ); // pattes avant
+        m.boite(
+            r,
+            [x - 0.30 * l, y + sy * 0.15 * l, z],
+            [0.14 * l, 0.05 * l],
+            0.12 * l,
+            coul,
+        ); // pattes arrière
+    }
+    m.dome(
+        r,
+        [x + 0.36 * l, y, z + 0.22 * l],
+        0.17 * l,
+        0.26 * l,
+        10,
+        3,
+        clair,
+    ); // crinière
+    m.boite(
+        r,
+        [x + 0.50 * l, y, z + 0.30 * l],
+        [0.08 * l, 0.07 * l],
+        0.12 * l,
+        coul,
+    ); // museau
+    m.boite(
+        r,
+        [x - 0.52 * l, y + 0.10 * l, z + 0.02 * l],
+        [0.12 * l, 0.025 * l],
+        0.04 * l,
+        coul,
+    ); // queue
 }
 
 /// Rangée de fenêtres en relief sur une façade monumentale (côté -y et +y).
@@ -194,22 +361,31 @@ fn construire(m: &mut Maillage, r: &Repere, g: Monument) {
             m.cylindre(r, [0.0, 0.0, 1.5], 6.4, 2.8, 16, PIERRE_CLAIRE);
             m.cylindre(r, [0.0, 0.0, 4.3], 4.8, 8.8, 16, PIERRE_CLAIRE);
             m.cylindre(r, [0.0, 0.0, 13.1], 5.3, 0.9, 16, PIERRE_OMBRE);
-            // Lion de bronze devant l'urne
-            m.boite(r, [0.0, -7.8, 1.5], [1.9, 3.4], 2.4, BRONZE);
-            m.boite(r, [0.0, -5.8, 3.5], [1.5, 1.3], 1.7, BRONZE_CLAIR);
-            // Trois allégories (Liberté, Égalité, Fraternité)
+            // Lion de bronze gardant l'urne du suffrage universel
+            lion(m, r, [0.0, -8.2, 1.5], 4.6, BRONZE, BRONZE_CLAIR);
+            m.cylindre(r, [0.0, -5.6, 1.5], 0.9, 1.6, 10, BRONZE_CLAIR);
+            m.dome(r, [0.0, -5.6, 3.1], 0.9, 0.6, 10, 2, BRONZE);
+            // Douze bas-reliefs en bronze autour du piédestal
+            for k in 0..12 {
+                let (s, c) = geo::sin_cos(k as f32 * core::f32::consts::FRAC_PI_6);
+                m.boite(r, [c * 4.85, s * 4.85, 6.0], [0.35, 1.05], 2.6, BRONZE);
+            }
+            // Trois allégories assises au pied (Liberté, Égalité, Fraternité)
             for k in 0..3 {
                 let (s, c) = geo::sin_cos(k as f32 * 2.094 + 0.52);
-                m.boite(r, [c * 6.4, s * 6.4, 1.5], [1.4, 1.4], 2.2, PIERRE);
-                m.cone_tronque(r, [c * 6.4, s * 6.4, 3.7], 1.15, 0.7, 3.6, 8, PIERRE_CLAIRE);
-                m.dome(r, [c * 6.4, s * 6.4, 7.3], 0.6, 0.7, 8, 3, PIERRE_CLAIRE);
+                m.boite(r, [c * 6.6, s * 6.6, 1.5], [1.5, 1.5], 1.8, PIERRE_OMBRE);
+                statue_drapee(
+                    m,
+                    &r.decale(c * 6.6, s * 6.6, 0.0),
+                    [0.0, 0.0, 3.3],
+                    4.6,
+                    PIERRE_CLAIRE,
+                    PIERRE,
+                    k == 0,
+                );
             }
-            // Grande Marianne en bronze drapé, bonnet phrygien et rameau levé
-            m.cone_tronque(r, [0.0, 0.0, 14.0], 2.2, 1.3, 7.6, 12, BRONZE);
-            m.dome(r, [0.0, 0.0, 21.6], 1.1, 1.3, 10, 4, BRONZE_CLAIR);
-            m.cone_tronque(r, [0.0, 0.0, 22.8], 0.85, 0.15, 1.3, 8, BRONZE_CLAIR); // bonnet phrygien
-            m.cylindre(r, [1.8, 0.0, 19.2], 0.28, 5.8, 6, OR); // rameau d'olivier
-            m.boite(r, [-1.5, -0.5, 17.6], [0.45, 0.9], 2.4, BRONZE_CLAIR); // table des Droits
+            // Marianne en bronze (9,5 m) : robe drapée, bonnet phrygien, rameau d'olivier levé
+            statue_drapee(m, r, [0.0, 0.0, 14.0], 9.5, BRONZE, BRONZE_CLAIR, true);
         }
         Monument::ArcTriomphe => {
             // Socle dallé + flamme du Soldat Inconnu au centre

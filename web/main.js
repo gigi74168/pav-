@@ -120,22 +120,22 @@ async function demarrer() {
   const clavier = (bas) => (e) => {
     if (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement) return;
     if (bas && e.code === 'Escape') {
+      e.preventDefault();
       if (!$('panneau-tactique').hidden) {
         $('panneau-tactique').hidden = true;
         $('btn-ouvrir-tiroir').classList.remove('actif');
-      } else if (!$('menu-accueil').hidden) {
-        $('menu-accueil').hidden = true;
-        document.body.classList.remove('menu-ouvert');
-        jeu.set_orbite_menu(false);
+      } else {
+        window.__paveMenus?.echap();
       }
       return;
     }
+    if (document.body.classList.contains('menu-ouvert')) return;
     if (jeu.touche(e.code, bas)) e.preventDefault();
     if (bas && e.code === 'Space') {
       if (mode === 'banc') {
         e.preventDefault();
         $('bouton-pause').click();
-      } else if (mode === 'carte' && $('menu-accueil').hidden && $('ecran-bilan').hidden) {
+      } else if (mode === 'carte' && $('ecran-bilan').hidden) {
         e.preventDefault();
         $('btn-manif-toggle').click();
       }
@@ -386,21 +386,99 @@ async function demarrer() {
       $('btn-duel-suivant').textContent = 'Lancer le Duel !';
     }
   };
-  const ouvrirMenu = () => {
-    $('menu-accueil').hidden = false;
-    document.body.classList.add('menu-ouvert');
-    jeu.set_orbite_menu(true);
+  // ---- Écrans de menu : titre → (réglages) → préparation → briefing → partie ; pause en jeu.
+  const ECRANS = ['ecran-titre', 'ecran-reglages', 'ecran-preparation', 'ecran-briefing', 'ecran-aide', 'menu-pause'];
+  let pileEcrans = [];
+  let enPartie = false;
+  let pauseAvantMenu = false;
+  const majCorpsMenu = () => {
+    const ouvert = pileEcrans.length > 0;
+    document.body.classList.toggle('menu-ouvert', ouvert);
+    document.body.classList.toggle('titre-ouvert', pileEcrans[0] === 'ecran-titre');
+    jeu.set_orbite_menu(pileEcrans[0] === 'ecran-titre' || pileEcrans[0] === 'ecran-preparation');
   };
-  const fermerMenu = () => {
-    $('menu-accueil').hidden = true;
-    document.body.classList.remove('menu-ouvert');
-    jeu.set_orbite_menu(false);
+  const afficherEcran = (id, empiler = false) => {
+    if (!empiler) pileEcrans = [];
+    pileEcrans = pileEcrans.filter((x) => x !== id);
+    pileEcrans.push(id);
+    ECRANS.forEach((e) => { $(e).hidden = !pileEcrans.includes(e) || (pileEcrans[pileEcrans.length - 1] !== e && e !== 'ecran-titre'); });
+    if (id !== 'ecran-titre' && pileEcrans[0] === 'ecran-titre') $('ecran-titre').classList.add('recule');
+    else $('ecran-titre').classList.remove('recule');
+    majCorpsMenu();
   };
-  document.querySelectorAll('.carte-mode').forEach((carte) => carte.addEventListener('click', () => {
-    document.querySelectorAll('.carte-mode').forEach((c) => c.classList.remove('actif'));
-    carte.classList.add('actif');
-    $('menu-mode').value = carte.dataset.mode;
-  }));
+  const fermerEcran = () => {
+    pileEcrans.pop();
+    const haut = pileEcrans[pileEcrans.length - 1];
+    if (haut) afficherEcran(haut, true);
+    else {
+      ECRANS.forEach((e) => { $(e).hidden = true; });
+      $('ecran-titre').classList.remove('recule');
+      majCorpsMenu();
+    }
+  };
+  const toutFermer = () => {
+    pileEcrans = [];
+    ECRANS.forEach((e) => { $(e).hidden = true; });
+    $('ecran-titre').classList.remove('recule');
+    majCorpsMenu();
+  };
+  const ouvrirTitre = () => {
+    if (jeu.manif_en_cours()) jeu.set_manif_en_cours(false);
+    enPartie = false;
+    $('ecran-bilan').hidden = true;
+    jeu.aller_au_lieu('republique', 900);
+    afficherEcran('ecran-titre');
+  };
+  const ouvrirPause = () => {
+    pauseAvantMenu = !jeu.manif_en_cours();
+    if (jeu.manif_en_cours()) jeu.set_manif_en_cours(false);
+    afficherEcran('menu-pause');
+  };
+  const reprendre = () => {
+    toutFermer();
+    if (enPartie && !pauseAvantMenu && !jeu.partie_terminee()) jeu.set_manif_en_cours(true);
+    $('btn-manif-toggle').textContent = jeu.manif_en_cours() ? '⏸ Pause' : '▶ Reprendre';
+  };
+  window.__paveMenus = {
+    echap: () => {
+      if (!$('ecran-bilan').hidden) return;
+      const haut = pileEcrans[pileEcrans.length - 1];
+      if (!haut) return ouvrirPause();
+      if (haut === 'menu-pause') return reprendre();
+      if (haut === 'ecran-titre' || haut === 'ecran-briefing') return;
+      if (haut === 'ecran-reglages') return validerReglages();
+      fermerEcran();
+    },
+  };
+  // Menu titre
+  $('btn-titre-jouer').addEventListener('click', () => afficherEcran('ecran-preparation', true));
+  $('btn-titre-reglages').addEventListener('click', () => ouvrirReglages(false));
+  $('btn-titre-aide').addEventListener('click', () => afficherEcran('ecran-aide', true));
+  $('btn-titre-explorer').addEventListener('click', () => {
+    enPartie = false;
+    toutFermer();
+    jeu.aller_au_lieu('republique', 520);
+  });
+  $('btn-aide-ok').addEventListener('click', fermerEcran);
+  $('btn-prep-retour').addEventListener('click', fermerEcran);
+  // Pause
+  $('btn-pause-reprendre').addEventListener('click', reprendre);
+  $('btn-pause-reglages').addEventListener('click', () => ouvrirReglages(false));
+  $('btn-pause-aide').addEventListener('click', () => afficherEcran('ecran-aide', true));
+  $('btn-pause-recommencer').addEventListener('click', () => lancerDepuisMenu());
+  $('btn-pause-quitter').addEventListener('click', ouvrirTitre);
+  $('btn-menu').addEventListener('click', () => (pileEcrans.length ? null : ouvrirPause()));
+
+  // Préparation : cartes de mode, de scénario et pilules
+  const selectionUnique = (sel, attr, cible) => {
+    document.querySelectorAll(sel).forEach((carte) => carte.addEventListener('click', () => {
+      document.querySelectorAll(sel).forEach((c) => c.classList.remove('actif'));
+      carte.classList.add('actif');
+      $(cible).value = carte.dataset[attr];
+    }));
+  };
+  selectionUnique('.carte-mode', 'mode', 'menu-mode');
+  selectionUnique('.carte-scenario', 'scenario', 'menu-scenario');
   document.querySelectorAll('.pilules').forEach((groupe) => {
     const cible = $(groupe.dataset.cible);
     groupe.querySelectorAll('button').forEach((b) => b.addEventListener('click', () => {
@@ -409,6 +487,31 @@ async function demarrer() {
       if (cible) cible.value = b.dataset.val;
     }));
   });
+
+  const NOMS_MODES = {
+    solo_manif: '✊ Solo — Manifestants', solo_police: '🛡 Solo — Forces de l\'ordre',
+    duel: '⚔ Duel à deux', spectateur: '👁 Spectateur',
+  };
+  const ASTUCES = {
+    manifestants: [
+      'Les grands boulevards absorbent la foule : évite les rues de moins de 12 m.',
+      '🚇 Métro : clique près d\'une station pour faire sortir des renforts.',
+      '🎭 Un leurre détourne la police quelques minutes — garde-le pour un goulet.',
+    ],
+    police: [
+      'Barrage ici : place la caméra sur un carrefour puis clique « 🛡 Barrage ».',
+      'Une doctrine trop dure fait grimper la tension… et retourne l\'opinion.',
+      'Ferme une station de métro pour couper les renforts du cortège.',
+    ],
+    spectateur: [
+      'Active 🎥 Suivi pour une caméra cinéma automatique.',
+      'Accélère jusqu\'à ×8 avec le sélecteur de vitesse.',
+      'Clique le bandeau presse pour lire les autres journaux.',
+    ],
+  };
+  const DUREES = { rapide: '5 min', normale: '15 min', longue: '25 min' };
+  const DIFFS = { facile: 'Facile', normal: 'Normal', difficile: 'Difficile', ultra: 'Ultra' };
+
   const lancerDepuisMenu = () => {
     const mMode = $('menu-mode').value;
     const mDuree = $('menu-duree').value;
@@ -428,19 +531,48 @@ async function demarrer() {
     $('actions-police').hidden = jeu.camp() !== 'police';
     $('choix-difficulte').value = mDiff;
     $('cam-auto').checked = jeu.camera_auto();
-    fermerMenu();
     $('ecran-bilan').hidden = true;
     bilanAffiche = false;
+    enPartie = true;
     majObjectifs();
     majUiTactique();
     majPhaseDuel();
+    // Briefing : la partie attend le coup d'envoi.
+    const enCours = jeu.manif_en_cours();
+    if (enCours) jeu.set_manif_en_cours(false);
+    const camp = jeu.camp();
+    $('brief-mode').textContent = NOMS_MODES[mMode] || 'Briefing';
+    $('brief-titre').textContent = jeu.scenario_nom();
+    $('brief-objectif').textContent = camp === 'police'
+      ? jeu.scenario_objectif_police()
+      : (camp === 'manifestants' ? jeu.scenario_objectif_manif()
+        : `Manifestants : ${jeu.scenario_objectif_manif()} — Police : ${jeu.scenario_objectif_police()}`);
+    const etapes = [];
+    for (let i = 0; i < jeu.parcours_nb_etapes(); i++) etapes.push(jeu.parcours_etape_nom(i));
+    $('brief-parcours').textContent = etapes.length
+      ? `${etapes.join(' → ')} (${formatDist(jeu.parcours_longueur_m())})`
+      : 'À tracer toi-même avec l\'outil 📍 Parcours.';
+    const ast = $('brief-astuces');
+    ast.textContent = '';
+    for (const t of ASTUCES[mMode === 'duel' ? 'manifestants' : (camp === 'police' ? 'police' : (camp === 'manifestants' ? 'manifestants' : 'spectateur'))]) {
+      const li = document.createElement('li');
+      li.textContent = t;
+      ast.appendChild(li);
+    }
+    $('brief-regles').textContent = `${DUREES[mDuree] || ''} · IA ${DIFFS[mDiff] || ''}`;
+    $('btn-brief-go').dataset.reprise = enCours ? '1' : '0';
+    afficherEcran('ecran-briefing');
   };
-  $('btn-menu').addEventListener('click', ouvrirMenu);
-  $('btn-fermer-menu').addEventListener('click', fermerMenu);
+  $('btn-brief-go').addEventListener('click', () => {
+    toutFermer();
+    if ($('btn-brief-go').dataset.reprise === '1') jeu.set_manif_en_cours(true);
+    $('btn-manif-toggle').textContent = jeu.manif_en_cours() ? '⏸ Pause' : '▶ Reprendre';
+    if (reglages.musique) audio.activer(true);
+  });
   $('btn-lancer-partie').addEventListener('click', lancerDepuisMenu);
   $('btn-bilan').addEventListener('click', () => { jeu.terminer_partie(); afficherBilan(); });
   $('btn-bilan-rejouer').addEventListener('click', lancerDepuisMenu);
-  $('btn-bilan-menu').addEventListener('click', () => { $('ecran-bilan').hidden = true; ouvrirMenu(); });
+  $('btn-bilan-menu').addEventListener('click', () => { $('ecran-bilan').hidden = true; ouvrirTitre(); });
   $('btn-bilan-libre').addEventListener('click', () => { $('ecran-bilan').hidden = true; bilanAffiche = false; jeu.reprendre_libre(); });
   $('btn-duel-suivant').addEventListener('click', () => { jeu.avancer_duel(); majPhaseDuel(); majObjectifs(); });
   $('btn-duel-pret').addEventListener('click', () => { jeu.avancer_duel(); majPhaseDuel(); majObjectifs(); });
@@ -487,7 +619,7 @@ async function demarrer() {
     try {
       jeu.charger_replay(code);
       $('ecran-bilan').hidden = true;
-      fermerMenu();
+      toutFermer();
       $('bandeau-replay').hidden = false;
       $('replay-info').textContent = `Caméra libre · ${jeu.replay_nb_ordres()} ordre(s) enregistré(s)`;
       bilanAffiche = false;
@@ -530,67 +662,126 @@ async function demarrer() {
     jeu.quitter_replay();
     $('bandeau-replay').hidden = true;
   });
-  const replayUrl = params.get('replay');
-  if (mode === 'carte' && replayUrl) {
-    lancerLectureReplay(replayUrl);
-  } else if (mode === 'carte' && params.get('menu') !== '0') {
-    jeu.aller_au_lieu('republique', 740);
-    ouvrirMenu();
-  }
-
-  // ---- Qualité adaptative (étape 10) & Accessibilité (étape 11)
+  // ---- Réglages persistants (graphismes, son, interface) + qualité adaptative
   const simdDispo = (() => {
     try {
       return WebAssembly.validate(new Uint8Array([0,97,115,109,1,0,0,0,1,5,1,96,0,1,123,3,2,1,0,10,10,1,8,0,65,0,253,15,253,98,11]));
     } catch { return false; }
   })();
   $('m-simd').textContent = simdDispo ? 'disponible' : 'repli scalaire';
+  const DEFAUT = {
+    qualite: 'auto', resolution: 100, ombres: true, heure: 15, musique: false, volume: 70,
+    texte: 15, etiquettes: true, fps: false, daltonien: false, contraste: false,
+  };
+  const lireStockage = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
+  const ecrireStockage = (k, v) => { try { localStorage.setItem(k, v); } catch { /* navigation privée */ } };
+  const brut = lireStockage('pave_reglages');
+  const premierLancement = brut === null;
+  let reglages = { ...DEFAUT };
+  try {
+    if (brut) reglages = { ...DEFAUT, ...JSON.parse(brut) };
+    else {
+      // Reprise des anciens réglages séparés (versions précédentes).
+      reglages.qualite = lireStockage('pave_qualite') || 'auto';
+      reglages.daltonien = lireStockage('pave_daltonien') === '1';
+      reglages.contraste = lireStockage('pave_contraste') === '1';
+      reglages.texte = parseInt(lireStockage('pave_texte') || '15', 10) || 15;
+    }
+  } catch { reglages = { ...DEFAUT }; }
+  const sauverReglages = () => ecrireStockage('pave_reglages', JSON.stringify(reglages));
+
   const NIVEAUX_Q = ['bas', 'moyen', 'eleve'];
-  let modeQualite = localStorage.getItem('pave_qualite') || 'auto';
   let idxQ = 2;
   let fenetresBasses = 0;
   let fenetresHautes = 0;
+  let echelleQualite = 1.0;
   const appliquerQualite = (q) => {
     jeu.set_qualite(q);
-    echelleDpr = q === 'bas' ? 0.75 : (q === 'moyen' ? 0.9 : 1.0);
+    echelleQualite = q === 'bas' ? 0.75 : (q === 'moyen' ? 0.9 : 1.0);
+    echelleDpr = echelleQualite * reglages.resolution / 100;
     redimensionner();
   };
-  $('choix-qualite').value = modeQualite;
-  if (modeQualite !== 'auto') appliquerQualite(modeQualite);
-  $('choix-qualite').addEventListener('change', (e) => {
-    modeQualite = e.target.value;
-    localStorage.setItem('pave_qualite', modeQualite);
-    if (modeQualite !== 'auto') {
-      idxQ = Math.max(0, NIVEAUX_Q.indexOf(modeQualite));
-      appliquerQualite(modeQualite);
-    }
+  const appliquerReglages = () => {
+    const r = reglages;
+    if (r.qualite !== 'auto') idxQ = Math.max(0, NIVEAUX_Q.indexOf(r.qualite));
+    appliquerQualite(r.qualite === 'auto' ? NIVEAUX_Q[idxQ] : r.qualite);
+    jeu.set_ombres(r.ombres);
+    audio.setVolume(r.volume / 100);
+    document.documentElement.style.setProperty('--taille-texte', `${r.texte}px`);
+    document.body.classList.toggle('sans-etiquettes', !r.etiquettes);
+    $('compteur-fps').hidden = !r.fps;
+    document.body.classList.toggle('daltonien', r.daltonien);
+    jeu.set_daltonien(r.daltonien);
+    document.body.classList.toggle('contraste-eleve', r.contraste);
+    // Contrôles
+    $('choix-qualite').value = r.qualite;
+    $('reglage-resolution').value = String(r.resolution);
+    $('resolution-val').textContent = `${r.resolution} %`;
+    $('reglage-ombres').checked = r.ombres;
+    $('reglage-heure').value = String(r.heure);
+    $('reglage-musique').checked = r.musique;
+    $('reglage-volume').value = String(r.volume);
+    $('volume-val').textContent = `${r.volume} %`;
+    $('taille-texte').value = String(r.texte);
+    $('taille-texte-val').textContent = `${r.texte} px`;
+    $('reglage-etiquettes').checked = r.etiquettes;
+    $('reglage-fps').checked = r.fps;
+    $('opt-daltonien').checked = r.daltonien;
+    $('opt-contraste').checked = r.contraste;
+    $('btn-audio').textContent = audio.actif ? '🔊' : '🔇';
+  };
+  const lier = (id, cle, conv, evt = 'change') => $(id).addEventListener(evt, (e) => {
+    reglages[cle] = conv(e.target);
+    if (cle === 'musique') audio.activer(reglages.musique);
+    appliquerReglages();
+    sauverReglages();
   });
-  const majDaltonien = (on) => {
-    document.body.classList.toggle('daltonien', on);
-    jeu.set_daltonien(on);
-    localStorage.setItem('pave_daltonien', on ? '1' : '0');
-  };
-  const majContraste = (on) => {
-    document.body.classList.toggle('contraste-eleve', on);
-    localStorage.setItem('pave_contraste', on ? '1' : '0');
-  };
-  const majTailleTexte = (px) => {
-    document.documentElement.style.setProperty('--taille-texte', `${px}px`);
-    $('taille-texte-val').textContent = `${px} px`;
-    localStorage.setItem('pave_texte', String(px));
-  };
-  const daltInit = localStorage.getItem('pave_daltonien') === '1';
-  $('opt-daltonien').checked = daltInit;
-  majDaltonien(daltInit);
-  const contInit = localStorage.getItem('pave_contraste') === '1';
-  $('opt-contraste').checked = contInit;
-  majContraste(contInit);
-  const txtInit = parseInt(localStorage.getItem('pave_texte') || '15', 10) || 15;
-  $('taille-texte').value = String(txtInit);
-  majTailleTexte(txtInit);
-  $('opt-daltonien').addEventListener('change', (e) => majDaltonien(e.target.checked));
-  $('opt-contraste').addEventListener('change', (e) => majContraste(e.target.checked));
-  $('taille-texte').addEventListener('input', (e) => majTailleTexte(parseInt(e.target.value, 10)));
+  lier('choix-qualite', 'qualite', (t) => t.value);
+  lier('reglage-resolution', 'resolution', (t) => parseInt(t.value, 10), 'input');
+  lier('reglage-ombres', 'ombres', (t) => t.checked);
+  lier('reglage-heure', 'heure', (t) => parseFloat(t.value));
+  lier('reglage-musique', 'musique', (t) => t.checked);
+  lier('reglage-volume', 'volume', (t) => parseInt(t.value, 10), 'input');
+  lier('taille-texte', 'texte', (t) => parseInt(t.value, 10), 'input');
+  lier('reglage-etiquettes', 'etiquettes', (t) => t.checked);
+  lier('reglage-fps', 'fps', (t) => t.checked);
+  lier('opt-daltonien', 'daltonien', (t) => t.checked);
+  lier('opt-contraste', 'contraste', (t) => t.checked);
+  $('btn-audio').addEventListener('click', () => {
+    reglages.musique = audio.actif;
+    sauverReglages();
+    appliquerReglages();
+  });
+  document.querySelectorAll('.onglet').forEach((o) => o.addEventListener('click', () => {
+    document.querySelectorAll('.onglet').forEach((x) => x.classList.toggle('actif', x === o));
+    document.querySelectorAll('.page-onglet').forEach((pg) => { pg.hidden = pg.dataset.page !== o.dataset.onglet; });
+  }));
+  let reglagesPremier = false;
+  function ouvrirReglages(premier) {
+    reglagesPremier = premier;
+    $('reglages-bienvenue').hidden = !premier;
+    $('reglages-surtitre').textContent = premier ? 'Premier lancement' : 'Réglages';
+    $('btn-reglages-ok').textContent = premier ? 'Valider et continuer →' : 'Valider';
+    afficherEcran('ecran-reglages', !premier);
+  }
+  function validerReglages() {
+    sauverReglages();
+    if (reglagesPremier) {
+      reglagesPremier = false;
+      afficherEcran('ecran-titre');
+    } else {
+      fermerEcran();
+    }
+  }
+  $('btn-reglages-ok').addEventListener('click', validerReglages);
+  $('btn-reglages-defaut').addEventListener('click', () => {
+    reglages = { ...DEFAUT };
+    audio.activer(false);
+    appliquerReglages();
+    sauverReglages();
+  });
+  appliquerReglages();
+  $('titre-version').textContent = 'v' + mod.version();
 
   // ---- Heure
   const curseur = $('heure');
@@ -604,6 +795,19 @@ async function demarrer() {
   jeu.set_heure(parseFloat(params.get('heure') || curseur.value));
   curseur.value = String(jeu.heure());
   majHeure();
+
+  // ---- Premier écran : réglages au tout premier lancement, sinon menu titre.
+  const replayUrl = params.get('replay');
+  if (mode === 'carte' && replayUrl) {
+    lancerLectureReplay(replayUrl);
+  } else if (mode === 'carte' && params.get('menu') !== '0') {
+    if (!params.get('heure')) jeu.set_heure(reglages.heure);
+    curseur.value = String(jeu.heure());
+    majHeure();
+    jeu.aller_au_lieu('republique', 900);
+    if (premierLancement) ouvrirReglages(true);
+    else afficherEcran('ecran-titre');
+  }
 
   // ---- Banc d'essai
   $('bouton-pause').addEventListener('click', () => {
@@ -662,7 +866,7 @@ async function demarrer() {
       stats.fps = (stats.images * 1000) / ecoule;
       stats.simMoy = stats.sim / stats.images;
       stats.renduMoy = stats.rendu / stats.images;
-      if (modeQualite === 'auto') {
+      if (reglages.qualite === 'auto') {
         if (stats.fps < 24 && idxQ > 0) {
           fenetresBasses++;
           fenetresHautes = 0;
@@ -685,6 +889,7 @@ async function demarrer() {
         }
       }
       $('m-fps').textContent = stats.fps.toFixed(0);
+      if (reglages.fps) $('compteur-fps').textContent = `${stats.fps.toFixed(0)} i/s`;
       $('m-qualite').textContent = `${jeu.qualite()} (${Math.round(echelleDpr * 100)} %)`;
       $('m-rendu').textContent = stats.renduMoy.toFixed(2) + ' ms';
       $('m-appels').textContent = jeu.appels_dessin();
