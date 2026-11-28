@@ -3,125 +3,146 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Pavé</title>
-<meta name="description" content="Pavé — jeu de stratégie de manifestation dans un Paris stylisé.">
-<meta name="theme-color" content="#2f3a4a">
+<title>Pavé — Stratégie de manifestation à Paris</title>
+<meta name="description" content="Pavé — jeu de stratégie et simulation de manifestation dans un mini-Paris haussmannien en 3D.">
+<meta name="theme-color" content="#141923">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icone.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icone-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,700;9..144,800&family=JetBrains+Mono:wght@500;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="style.css">
 <link rel="modulepreload" href="pkg/pave_game.js">
 </head>
 <body>
-<canvas id="scene" aria-label="Vue de Paris" tabindex="0"></canvas>
+<canvas id="scene" aria-label="Vue 3D de Paris" tabindex="0"></canvas>
 <div id="etiquettes" aria-hidden="true"></div>
 
-<header id="barre">
-  <strong>Pavé</strong> <span id="version" class="discret"></span>
-  <button type="button" id="btn-menu" class="mini-pill carte-seul">Menu</button>
-  <span id="chrono-partie" class="discret carte-seul" title="Temps restant de la partie">15:00</span>
-  <button type="button" id="btn-bilan" class="mini-pill carte-seul">Bilan</button>
-  <button type="button" id="btn-audio" class="mini-pill carte-seul" title="Musique procédurale adaptative">🔇 Son</button>
-  <button type="button" id="btn-partager" class="mini-pill carte-seul" title="Partager un lien de replay">🔗 Replay</button>
-  <button type="button" id="btn-video" class="mini-pill carte-seul" title="Exporter une vidéo (10 s) avec musique">🎬 Vidéo</button>
-  <nav class="modes">
-    <a href="./" id="lien-carte">Carte</a>
-    <a href="?mode=banc" id="lien-banc">Banc d'essai</a>
-  </nav>
+<!-- ==================== HUD SUPÉRIEUR ==================== -->
+<header id="hud-haut" class="hud-surface">
+  <div class="hud-marque">
+    <button type="button" id="btn-menu" class="btn-logo" title="Ouvrir le menu principal">PAVÉ</button>
+    <span id="version" class="discret mono"></span>
+    <span id="chrono-partie" class="chrono mono carte-seul" title="Temps restant">15:00</span>
+    <span id="heure-badge" class="badge-heure mono carte-seul">16 h 00</span>
+  </div>
+
+  <div id="bandeau-societe" class="hud-centre carte-seul" aria-label="Opinion, tension et médias">
+    <div class="jauges-soc">
+      <div class="jauge-bloc">
+        <div class="jauge-titre">
+          <span>Opinion</span>
+          <b id="soc-opinion" class="mono">+4</b>
+          <small class="discret">(<span id="soc-indecis">42</span>% ind.)</small>
+        </div>
+        <div class="barre-opinion" title="−100 pro-ordre · +100 pro-manifestants">
+          <i id="curseur-opinion" style="left:52%"></i>
+        </div>
+      </div>
+      <div class="jauge-bloc">
+        <div class="jauge-titre">
+          <span>Tension</span>
+          <b id="soc-tension" class="mono">12</b>
+        </div>
+        <div class="barre-tension"><i id="rempl-tension" style="width:12%"></i></div>
+      </div>
+    </div>
+    <button type="button" id="bandeau-une" class="une-ticker" title="Cliquer pour lire le journal suivant">
+      <strong id="une-journal">Le Quotidien du Boulevard</strong>
+      <span id="une-texte">Paris défile dans le calme…</span>
+    </button>
+  </div>
+
+  <div class="hud-outils-haut">
+    <button type="button" id="btn-audio" class="btn-icone carte-seul" title="Musique procédurale adaptative">🔇</button>
+    <button type="button" id="btn-partager" class="btn-icone carte-seul" title="Partager le lien de replay">🔗</button>
+    <button type="button" id="btn-video" class="btn-icone carte-seul" title="Exporter une vidéo (10 s)">🎬</button>
+    <button type="button" id="btn-bilan" class="btn-pill carte-seul">Bilan</button>
+    <nav class="modes">
+      <a href="./" id="lien-carte">Paris</a>
+      <a href="?mode=banc" id="lien-banc">Banc</a>
+    </nav>
+  </div>
 </header>
 
-<div id="bandeau-export" class="alerte-evenement carte-seul" style="position:fixed;top:52px;left:12px;z-index:13;display:flex;align-items:center;gap:8px" hidden>
-  <span id="export-texte">Export vidéo…</span>
-  <progress id="export-barre" max="100" value="0" style="width:110px"></progress>
+<!-- Alertes dynamiques (Événement surprise, Export vidéo, Replay, Duel) -->
+<div id="alerte-evenement" class="toast-alerte carte-seul" hidden>
+  <strong id="ev-nom"></strong> <span id="ev-desc"></span> <b id="ev-chrono" class="mono"></b>
 </div>
-<div id="bandeau-replay" class="bandeau-duel carte-seul" style="top:52px" hidden>
+<div id="bandeau-export" class="toast-alerte carte-seul" hidden>
+  <span id="export-texte">Export vidéo…</span>
+  <progress id="export-barre" max="100" value="0"></progress>
+</div>
+<div id="bandeau-replay" class="toast-duel carte-seul" hidden>
   <strong>▶ Lecture Replay</strong>
   <span id="replay-info">Caméra libre · déterministe</span>
-  <button type="button" id="btn-replay-quitter" class="mini-pill">Quitter le replay</button>
+  <button type="button" id="btn-replay-quitter" class="btn-pill">Quitter</button>
 </div>
-
-<section id="bandeau-societe" class="carte-seul" aria-label="Opinion, tension et médias">
-  <div class="jauges-soc">
-    <div class="jauge-bloc">
-      <span class="etq-mini">Opinion <b id="soc-opinion">+4</b> <small class="discret">(indécis <span id="soc-indecis">42</span>%)</small></span>
-      <div class="barre-opinion" title="−100 pro-ordre · +100 pro-manifestants">
-        <i id="curseur-opinion" style="left:52%"></i>
-      </div>
-    </div>
-    <div class="jauge-bloc">
-      <span class="etq-mini">Tension <b id="soc-tension">12</b>/100</span>
-      <div class="barre-tension"><i id="rempl-tension" style="width:12%"></i></div>
-    </div>
-  </div>
-  <button type="button" id="bandeau-une" class="une-ticker" title="Cliquer pour changer de journal">
-    <strong id="une-journal">Le Quotidien du Boulevard</strong> — <span id="une-texte">Paris défile dans le calme…</span>
-  </button>
-  <div id="alerte-evenement" class="alerte-evenement" hidden>
-    <strong id="ev-nom"></strong> <span id="ev-desc"></span> <b id="ev-chrono"></b>
-  </div>
+<section id="bandeau-duel" class="toast-duel carte-seul" hidden>
+  <strong id="duel-titre">Phase secrète</strong>
+  <span id="duel-consigne"></span>
+  <button type="button" id="btn-duel-suivant" class="btn-primaire mini">Valider →</button>
 </section>
 
-<aside id="panneau-tactique" class="carte-seul">
-  <details open>
-    <summary>Parcours &amp; terrain</summary>
-    <div class="outils" role="group" aria-label="Outil">
-      <button type="button" data-outil="parcours" class="actif" title="Cliquer pour ajouter, glisser les jalons ou le tracé">Parcours</button>
-      <button type="button" data-outil="mobilier" title="Cliquer un mobilier ou poser une barrière sur une rue">Mobilier</button>
-      <button type="button" data-outil="explorer" title="Se déplacer librement sur la carte">Explorer</button>
-    </div>
-    <p id="aide-outil" class="aide discret">Clique une rue pour ajouter une étape, glisse un jalon ou le ruban pour dévier le cortège (clic droit : retirer).</p>
-
-    <div class="ligne calques">
-      <label class="case"><input id="calque-reseau" type="checkbox"> Réseau (ponts &amp; goulets)</label>
-      <label class="case"><input id="calque-sensibles" type="checkbox" checked> Zones sensibles</label>
-    </div>
-    <div id="legende-reseau" class="legende discret" hidden>
-      <span><i style="background:#30a472"></i>Avenue</span>
-      <span><i style="background:#dab63a"></i>Rue</span>
-      <span><i style="background:#e88024"></i>Goulet</span>
-      <span><i style="background:#20a8e0"></i>Pont</span>
-      <span><i style="background:#de3a2c"></i>Obstacle</span>
-    </div>
-
-    <div class="bloc-parcours">
-      <div class="ligne">
-        <select id="preset-parcours" aria-label="Parcours types">
-          <option value="rep_bas_nat">République → Bastille → Nation</option>
-          <option value="bas_concorde">Bastille → Châtelet → Concorde</option>
-          <option value="montpar_italie">Montparnasse → Denfert → Italie</option>
-          <option value="concorde_etoile">Concorde → Arc de Triomphe</option>
-          <option value="rive_gauche">Assemblée → St-Germain → Bastille</option>
-        </select>
+<!-- ==================== TIROIR TACTIQUE (RÉTRACTABLE) ==================== -->
+<aside id="panneau-tactique" class="tiroir hud-surface carte-seul" hidden>
+  <div class="tiroir-entete">
+    <strong>Tactique &amp; Réglages</strong>
+    <button type="button" id="btn-fermer-tiroir" class="btn-icone" title="Fermer">×</button>
+  </div>
+  <div class="tiroir-corps">
+    <section class="groupe-tiroir">
+      <h3>Raccourcis places</h3>
+      <div class="puces-lieux">
+        <button type="button" data-lieu="republique">République</button>
+        <button type="button" data-lieu="bastille">Bastille</button>
+        <button type="button" data-lieu="nation">Nation</button>
+        <button type="button" data-lieu="concorde">Concorde</button>
+        <button type="button" data-lieu="etoile">Arc de Triomphe</button>
+        <button type="button" data-lieu="assemblee">Assemblée</button>
+        <button type="button" data-lieu="hotel_de_ville">Hôtel de Ville</button>
       </div>
+    </section>
+
+    <section class="groupe-tiroir">
+      <h3>Parcours &amp; terrain</h3>
+      <p id="aide-outil" class="aide discret">Clique une rue pour ajouter une étape, glisse un jalon ou le ruban (clic droit : retirer).</p>
+      <select id="preset-parcours" aria-label="Parcours types">
+        <option value="rep_bas_nat">République → Bastille → Nation</option>
+        <option value="bas_concorde">Bastille → Châtelet → Concorde</option>
+        <option value="montpar_italie">Montparnasse → Denfert → Italie</option>
+        <option value="concorde_etoile">Concorde → Arc de Triomphe</option>
+        <option value="rive_gauche">Assemblée → St-Germain → Bastille</option>
+      </select>
       <ol id="liste-etapes" class="etapes"></ol>
       <div id="infos-parcours" class="grille-infos">
         <div><span>Distance</span><b id="p-dist">–</b></div>
         <div><span>Largeur min</span><b id="p-larg">–</b></div>
         <div><span>Ponts / Goulets</span><b id="p-pg">–</b></div>
-        <div><span>Durée (5 000 p.)</span><b id="p-temps">–</b></div>
+        <div><span>Durée</span><b id="p-temps">–</b></div>
       </div>
       <div id="p-obstacles" class="alerte-info" hidden></div>
       <div id="p-sensibles" class="alerte-sensible" hidden></div>
-      <div class="ligne actions-parcours">
-        <button type="button" id="btn-inverser">Inverser</button>
-        <button type="button" id="btn-effacer" class="secondaire">Effacer</button>
+      <div class="ligne">
+        <label class="case"><input id="calque-reseau" type="checkbox"> Réseau</label>
+        <label class="case"><input id="calque-sensibles" type="checkbox" checked> Sensibles</label>
       </div>
-    </div>
+      <div id="legende-reseau" class="legende discret" hidden>
+        <span><i style="background:#30a472"></i>Avenue</span>
+        <span><i style="background:#dab63a"></i>Rue</span>
+        <span><i style="background:#e88024"></i>Goulet</span>
+        <span><i style="background:#20a8e0"></i>Pont</span>
+        <span><i style="background:#de3a2c"></i>Obstacle</span>
+      </div>
+      <div class="ligne">
+        <button type="button" id="btn-inverser" class="btn-sec">Inverser</button>
+        <button type="button" id="btn-effacer" class="btn-sec">Effacer</button>
+      </div>
+    </section>
 
-    <div class="bloc-parcours" id="bloc-cortege">
-      <div class="ligne actions-cortege">
-        <button type="button" id="btn-manif-toggle">⏸ Pause</button>
-        <select id="vitesse-sim" aria-label="Vitesse de simulation">
-          <option value="1" selected>×1</option>
-          <option value="2">×2</option>
-          <option value="4">×4</option>
-          <option value="8">×8</option>
-        </select>
-        <button type="button" id="btn-manif-reset" class="secondaire" title="Rassembler au départ">↺</button>
-      </div>
-      <div class="ligne calques">
-        <label class="case"><input id="cam-auto" type="checkbox"> Caméra auto (suivi cortège)</label>
-      </div>
+    <section class="groupe-tiroir">
+      <h3>Cortège &amp; Police</h3>
       <div class="grille-infos">
         <div><span>En marche</span><b id="c-marche">–</b></div>
         <div><span>Ralentis</span><b id="c-ralenti">–</b></div>
@@ -134,10 +155,7 @@
         <span><i style="background:#3a965c"></i>Collectifs</span>
         <span><i style="background:#34343c"></i>Tête</span>
       </div>
-    </div>
-
-    <div class="bloc-parcours" id="bloc-police">
-      <div class="ligne actions-cortege">
+      <div class="ligne">
         <select id="choix-camp" aria-label="Camp">
           <option value="spectateur" selected>👁 Spectateur (IA/IA)</option>
           <option value="manifestants">✊ Manifestants</option>
@@ -150,81 +168,163 @@
           <option value="ultra">Ultra</option>
         </select>
       </div>
-      <div class="ligne actions-cortege">
-        <select id="choix-doctrine" aria-label="Doctrine policière">
-          <option value="escorte">Doctrine : Escorte</option>
-          <option value="contention" selected>Doctrine : Contention</option>
-          <option value="dispersion">Doctrine : Dispersion</option>
-          <option value="nasse">Doctrine : Nasse</option>
-        </select>
-      </div>
-      <div class="ligne actions-cortege" id="actions-police" hidden>
-        <button type="button" id="btn-ordre-police">Barrage ici</button>
-        <button type="button" id="btn-reserve" class="secondaire">Réserve</button>
-      </div>
+      <select id="choix-doctrine" aria-label="Doctrine policière">
+        <option value="escorte">Doctrine : Escorte</option>
+        <option value="contention" selected>Doctrine : Contention</option>
+        <option value="dispersion">Doctrine : Dispersion</option>
+        <option value="nasse">Doctrine : Nasse</option>
+      </select>
       <div class="grille-infos">
         <div><span>Unités / Rés.</span><b id="pol-unites">–</b></div>
         <div><span>Renseignement</span><b id="pol-rens">–</b></div>
         <div><span>Sat. radio</span><b id="pol-radio">–</b></div>
         <div><span>Sat. mobile</span><b id="pol-mobile">–</b></div>
       </div>
-    </div>
+    </section>
 
-    <div class="bloc-parcours" id="bloc-societe">
-      <div class="ligne">
-        <select id="choix-scenario" aria-label="Scénario">
-          <option value="classique">Scénario : Classique Est-Parisien</option>
-          <option value="institutions">Scénario : Pression institutions</option>
-          <option value="ponts">Scénario : Traversée de Paris</option>
-        </select>
-      </div>
+    <section class="groupe-tiroir">
+      <h3>Scénario &amp; Options</h3>
+      <select id="choix-scenario" aria-label="Scénario">
+        <option value="classique">Classique Est-Parisien</option>
+        <option value="institutions">Pression sur les institutions</option>
+        <option value="ponts">La traversée de Paris</option>
+      </select>
       <p id="texte-objectifs" class="aide discret"></p>
       <div class="ligne">
         <label class="etq-mini" for="tolerance-rad">Tolérance radicaux <b id="tol-val">50 %</b></label>
         <input id="tolerance-rad" type="range" min="0" max="1" step="0.05" value="0.5">
       </div>
-      <div class="ligne calques">
-        <label class="case"><input id="opt-metro" type="checkbox" checked> Option Métro</label>
+      <div class="ligne">
+        <label class="case"><input id="opt-metro" type="checkbox" checked> Métro</label>
         <label class="case"><input id="opt-fausse-piste" type="checkbox" checked> Fausses pistes</label>
       </div>
-      <div class="ligne actions-cortege">
-        <button type="button" id="btn-metro">🚇 Métro</button>
-        <button type="button" id="btn-fausse-piste" class="secondaire">🎭 Fausse piste</button>
-      </div>
-      <div id="retour-action" class="discret" style="font-size:.76rem;min-height:1em"></div>
-    </div>
+    </section>
 
-    <section id="fiche-mobilier" class="fiche" hidden>
-      <div class="fiche-entete">
-        <div>
-          <strong id="mob-nom"></strong>
-          <div id="mob-rue" class="discret"></div>
-        </div>
-        <button type="button" id="mob-fermer" class="mini" title="Fermer">×</button>
+    <section class="groupe-tiroir">
+      <h3>Lumière, Qualité &amp; Accessibilité</h3>
+      <div class="ligne" id="bloc-heure">
+        <label for="heure" class="etq-mini">Heure <b id="heure-texte">16 h 00</b></label>
+        <input id="heure" type="range" min="7" max="23" step="0.25" value="16">
+        <label class="case"><input id="heure-auto" type="checkbox"> Auto</label>
       </div>
-      <div class="fiche-meta">
-        <span id="mob-etat" class="puce"></span>
-        <span id="mob-cout" class="discret"></span>
+      <div class="ligne">
+        <label class="etq-mini" for="choix-qualite">Qualité</label>
+        <select id="choix-qualite" aria-label="Qualité graphique">
+          <option value="auto" selected>Auto (adaptatif)</option>
+          <option value="eleve">Élevée</option>
+          <option value="moyen">Moyenne</option>
+          <option value="bas">Basse</option>
+        </select>
       </div>
-      <p id="mob-desc" class="discret"></p>
-      <div id="mob-actions" class="ligne">
-        <button type="button" data-mob="deployer">Déployer</button>
-        <button type="button" data-mob="degager" class="secondaire">Dégager</button>
-        <button type="button" data-mob="remettre" class="secondaire">En place</button>
-        <button type="button" data-mob="supprimer" class="danger" id="mob-suppr" hidden>Retirer</button>
+      <div class="ligne">
+        <label class="etq-mini" for="taille-texte">Texte <b id="taille-texte-val">15 px</b></label>
+        <input id="taille-texte" type="range" min="13" max="20" step="1" value="15">
+      </div>
+      <div class="ligne">
+        <label class="case"><input id="opt-daltonien" type="checkbox"> Daltonien</label>
+        <label class="case"><input id="opt-contraste" type="checkbox"> Contraste élevé</label>
       </div>
     </section>
-  </details>
+
+    <details id="mesures" class="groupe-tiroir">
+      <summary>Mesures techniques <b id="m-fps" class="mono">–</b> i/s</summary>
+      <div class="grille-infos">
+        <div><span>Rendu CPU</span><b id="m-rendu">–</b></div>
+        <div><span>Appels GPU</span><b id="m-appels">–</b></div>
+        <div><span>Immeubles</span><b id="m-immeubles">–</b></div>
+        <div><span>Mobilier</span><b id="m-mobilier">–</b></div>
+        <div><span>Génération</span><b id="m-generation">–</b></div>
+        <div><span>Qualité</span><b id="m-qualite">–</b></div>
+        <div><span>Wasm SIMD</span><b id="m-simd">–</b></div>
+        <div><span>Agents</span><b id="m-agents">–</b></div>
+        <div><span>Sim / tick</span><b id="m-sim">–</b></div>
+        <div><span>Tick</span><b id="m-tick">–</b></div>
+      </div>
+    </details>
+  </div>
 </aside>
 
-<aside id="panneau">
-  <div class="ligne" id="bloc-heure">
-    <label for="heure">Heure <b id="heure-texte">16 h 00</b></label>
-    <input id="heure" type="range" min="7" max="23" step="0.25" value="16">
-    <label class="case"><input id="heure-auto" type="checkbox"> défiler</label>
+<!-- Fiche mobilier contextuelle -->
+<section id="fiche-mobilier" class="fiche-flottante hud-surface carte-seul" hidden>
+  <div class="fiche-entete">
+    <div>
+      <strong id="mob-nom"></strong>
+      <div id="mob-rue" class="discret"></div>
+    </div>
+    <button type="button" id="mob-fermer" class="btn-icone" title="Fermer">×</button>
   </div>
-  <div class="ligne boutons" role="group" aria-label="Caméra">
-    <button type="button" data-action="tourner-g" title="Tourner à gauche (Q / A)">⟲</button>
+  <div class="fiche-meta">
+    <span id="mob-etat" class="puce"></span>
+    <span id="mob-cout" class="discret"></span>
+  </div>
+  <p id="mob-desc" class="discret"></p>
+  <div id="mob-actions" class="ligne">
+    <button type="button" data-mob="deployer" class="btn-primaire mini">Déployer</button>
+    <button type="button" data-mob="degager" class="btn-sec">Dégager</button>
+    <button type="button" data-mob="remettre" class="btn-sec">En place</button>
+    <button type="button" data-mob="supprimer" class="btn-danger" id="mob-suppr" hidden>Retirer</button>
+  </div>
+</section>
+
+<!-- ==================== DOCK D'ACTION INFÉRIEUR (CONTRÔLES SIMPLIFIÉS) ==================== -->
+<footer id="dock-bas" class="dock hud-surface carte-seul">
+  <div class="dock-groupe">
+    <button type="button" id="btn-manif-toggle" class="btn-primaire mini" title="Pause / Reprendre (Espace)">⏸ Pause</button>
+    <select id="vitesse-sim" aria-label="Vitesse de simulation">
+      <option value="1" selected>×1</option>
+      <option value="2">×2</option>
+      <option value="4">×4</option>
+      <option value="8">×8</option>
+    </select>
+    <button type="button" id="btn-manif-reset" class="btn-icone" title="Rassembler au départ">↺</button>
+  </div>
+
+  <div class="dock-sep"></div>
+
+  <div class="dock-groupe outils" role="group" aria-label="Outil actif">
+    <button type="button" data-outil="explorer" title="Déplacer la caméra librement">✋ Caméra</button>
+    <button type="button" data-outil="parcours" class="actif" title="Tracer ou modifier le parcours">📍 Parcours</button>
+    <button type="button" data-outil="mobilier" title="Poser ou déplacer du mobilier urbain">🚧 Mobilier</button>
+  </div>
+
+  <div class="dock-sep"></div>
+
+  <div class="dock-groupe" id="dock-actions-camp">
+    <button type="button" id="btn-metro" class="btn-sec" title="Action Métro sur la station la plus proche">🚇 Métro</button>
+    <button type="button" id="btn-fausse-piste" class="btn-sec" title="Déclencher une fausse piste">🎭 Leurre</button>
+    <span id="actions-police" class="dock-groupe" hidden>
+      <button type="button" id="btn-ordre-police" class="btn-sec">🛡 Barrage ici</button>
+      <button type="button" id="btn-reserve" class="btn-sec">🚐 Réserve</button>
+    </span>
+    <label class="case cam-pill" title="Suivi automatique du cortège"><input id="cam-auto" type="checkbox"> 🎥 Suivi</label>
+  </div>
+
+  <div class="dock-sep"></div>
+
+  <button type="button" id="btn-ouvrir-tiroir" class="btn-pill">⚙ Tactique</button>
+</footer>
+<div id="retour-action" class="toast-retour carte-seul" aria-live="polite"></div>
+
+<!-- Barre Duel côte à côte -->
+<section id="barre-duel" class="barre-duel hud-surface carte-seul" hidden aria-label="Commandes Duel à deux">
+  <div class="camp-duel">
+    <strong>✊ J1 Manifestants</strong>
+    <button type="button" id="duel-manif-parcours" class="btn-sec">Parcours</button>
+    <button type="button" id="duel-manif-metro" class="btn-sec">🚇 Métro</button>
+    <button type="button" id="duel-manif-leurre" class="btn-sec">🎭 Leurre</button>
+  </div>
+  <div class="camp-duel">
+    <strong>🛡 J2 Police</strong>
+    <button type="button" id="duel-pol-barrage" class="btn-sec">Barrage ici</button>
+    <button type="button" id="duel-pol-reserve" class="btn-sec">Réserve</button>
+    <button type="button" id="duel-pol-metro" class="btn-sec">🚇 Station</button>
+  </div>
+</section>
+
+<!-- Boussole caméra compacte (bas droite) + contrôles Banc d'essai -->
+<aside id="panneau" class="boussole hud-surface">
+  <div class="boutons-cam" role="group" aria-label="Caméra">
+    <button type="button" data-action="tourner-g" title="Tourner à gauche (Q)">⟲</button>
     <button type="button" data-action="tourner-d" title="Tourner à droite (E)">⟳</button>
     <button type="button" data-action="incliner" title="Incliner (R)">◢</button>
     <button type="button" data-action="redresser" title="Vue de dessus (F)">▣</button>
@@ -232,129 +332,113 @@
     <button type="button" data-action="zoom-ar" title="Dézoomer (−)">−</button>
     <button type="button" data-action="recentrer" title="Vue d'ensemble">⌂</button>
   </div>
-  <details id="mesures">
-    <summary>Mesures <b id="m-fps">–</b> i/s</summary>
-    <div><span>Rendu (CPU)</span><b id="m-rendu">–</b></div>
-    <div><span>Appels de dessin</span><b id="m-appels">–</b></div>
-    <div class="carte-seul"><span>Immeubles dessinés</span><b id="m-immeubles">–</b></div>
-    <div class="carte-seul"><span>Mobilier urbain</span><b id="m-mobilier">–</b></div>
-    <div class="carte-seul"><span>Génération de la ville</span><b id="m-generation">–</b></div>
-    <div><span>Qualité / DPR</span><b id="m-qualite">–</b></div>
-    <div><span>Wasm SIMD</span><b id="m-simd">–</b></div>
-    <div><span>Agents</span><b id="m-agents">–</b></div>
-    <div><span>Simulation</span><b id="m-sim">–</b></div>
-    <div><span>Tick</span><b id="m-tick">–</b></div>
-    <div class="banc-seul actions">
-      <select id="choix-agents" aria-label="Nombre d'agents">
-        <option>500</option><option>2000</option><option selected>5000</option>
-        <option>10000</option><option>20000</option>
-      </select>
-      <button id="bouton-pause" type="button">Pause</button>
-    </div>
-  </details>
-  <details id="accessibilite">
-    <summary>Qualité &amp; Accessibilité</summary>
-    <div class="ligne">
-      <label class="etq-mini" for="choix-qualite">Qualité</label>
-      <select id="choix-qualite" aria-label="Qualité graphique">
-        <option value="auto" selected>Auto (adaptatif)</option>
-        <option value="eleve">Élevée</option>
-        <option value="moyen">Moyenne</option>
-        <option value="bas">Basse (appareils faibles)</option>
-      </select>
-    </div>
-    <div class="ligne">
-      <label class="etq-mini" for="taille-texte">Texte <b id="taille-texte-val">15 px</b></label>
-      <input id="taille-texte" type="range" min="13" max="20" step="1" value="15">
-    </div>
-    <div class="ligne calques">
-      <label class="case"><input id="opt-daltonien" type="checkbox"> Palette daltonien</label>
-      <label class="case"><input id="opt-contraste" type="checkbox"> Contraste élevé</label>
-    </div>
-  </details>
-  <p class="aide discret">Glisser : déplacer · molette / pincer : zoom · clic droit ou 2 doigts : tourner · ZQSD/WASD, Q/E, R/F</p>
+  <div class="banc-seul actions-banc">
+    <select id="choix-agents" aria-label="Nombre d'agents">
+      <option>500</option><option>2000</option><option selected>5000</option>
+      <option>10000</option><option>20000</option>
+    </select>
+    <button id="bouton-pause" type="button" class="btn-primaire mini">Pause</button>
+  </div>
 </aside>
 
-<section id="bandeau-duel" class="bandeau-duel carte-seul" hidden>
-  <strong id="duel-titre">Phase secrète</strong>
-  <span id="duel-consigne"></span>
-  <button type="button" id="btn-duel-suivant">Valider ma préparation →</button>
-</section>
+<!-- ==================== MENU PRINCIPAL JEU VIDÉO ==================== -->
+<div id="menu-accueil" class="ecran-titre carte-seul" hidden>
+  <div class="panneau-titre">
+    <div class="titre-header">
+      <h1>PAVÉ</h1>
+      <p class="sous-titre">Stratégie &amp; simulation de manifestation dans un mini-Paris haussmannien en 3D.</p>
+    </div>
 
+    <div class="cartes-mode" role="radiogroup" aria-label="Mode de jeu">
+      <button type="button" class="carte-mode actif" data-mode="solo_manif">
+        <span class="ico">✊</span>
+        <div>
+          <strong>Solo — Manifestants</strong>
+          <small>Tracez l'itinéraire, utilisez le métro et gagnez l'opinion publique.</small>
+        </div>
+      </button>
+      <button type="button" class="carte-mode" data-mode="solo_police">
+        <span class="ico">🛡</span>
+        <div>
+          <strong>Solo — Forces de l'ordre</strong>
+          <small>Déployez barrages, réserves et drones tout en maîtrisant la tension.</small>
+        </div>
+      </button>
+      <button type="button" class="carte-mode" data-mode="duel">
+        <span class="ico">⚔</span>
+        <div>
+          <strong>Duel à deux (même écran)</strong>
+          <small>Préparation secrète par camp puis affrontement tactique en direct.</small>
+        </div>
+      </button>
+      <button type="button" class="carte-mode" data-mode="spectateur">
+        <span class="ico">👁</span>
+        <div>
+          <strong>Spectateur IA vs IA</strong>
+          <small>Caméra cinématique jusqu'à ×8 avec les unes de presse en direct.</small>
+        </div>
+      </button>
+    </div>
+    <input type="hidden" id="menu-mode" value="solo_manif">
+
+    <div class="reglages-rapides">
+      <div>
+        <span class="etq-mini">Durée</span>
+        <div class="pilules" data-cible="menu-duree">
+          <button type="button" data-val="rapide">5 min</button>
+          <button type="button" data-val="normale" class="actif">15 min</button>
+          <button type="button" data-val="longue">25 min</button>
+        </div>
+        <input type="hidden" id="menu-duree" value="normale">
+      </div>
+      <div>
+        <span class="etq-mini">Difficulté IA</span>
+        <div class="pilules" data-cible="menu-diff">
+          <button type="button" data-val="facile">Facile</button>
+          <button type="button" data-val="normal" class="actif">Normal</button>
+          <button type="button" data-val="difficile">Difficile</button>
+          <button type="button" data-val="ultra">Ultra</button>
+        </div>
+        <input type="hidden" id="menu-diff" value="normal">
+      </div>
+    </div>
+
+    <details class="avance-menu">
+      <summary>Scénario, graine &amp; options</summary>
+      <div class="grille-menu">
+        <label>Scénario
+          <select id="menu-scenario">
+            <option value="aleatoire" selected>🎲 Tirage au hasard</option>
+            <option value="classique">Classique Est-Parisien</option>
+            <option value="institutions">Pression sur les institutions</option>
+            <option value="ponts">La traversée de Paris</option>
+          </select>
+        </label>
+        <label>Graine (déterministe)
+          <input id="menu-graine" type="number" min="1" max="999999" value="1">
+        </label>
+        <label class="case"><input id="menu-metro" type="checkbox" checked> Option Métro</label>
+        <label class="case"><input id="menu-leurre" type="checkbox" checked> Option Fausses pistes</label>
+      </div>
+    </details>
+
+    <div class="actions-titre">
+      <button type="button" id="btn-lancer-partie" class="btn-primaire grand">Lancer la manifestation</button>
+      <button type="button" id="btn-fermer-menu" class="btn-sec">Explorer librement</button>
+    </div>
+  </div>
+</div>
+
+<!-- Voile de passation Duel -->
 <div id="voile-duel" class="modale" hidden>
   <div class="carte-modale">
     <h2>Passation d'écran — Mode Duel</h2>
     <p>Les Manifestants ont validé leur parcours secret. Passez l'écran au joueur <strong>Forces de l'ordre</strong> pour préparer le dispositif sans voir le tracé.</p>
-    <button type="button" id="btn-duel-pret">Je suis la Police — Préparer mon dispositif</button>
+    <button type="button" id="btn-duel-pret" class="btn-primaire">Je suis la Police — Préparer mon dispositif</button>
   </div>
 </div>
 
-<section id="barre-duel" class="barre-duel carte-seul" hidden aria-label="Commandes Duel à deux">
-  <div class="camp-duel">
-    <strong>✊ Joueur 1 — Manifestants</strong>
-    <button type="button" id="duel-manif-parcours">Parcours</button>
-    <button type="button" id="duel-manif-metro">🚇 Métro</button>
-    <button type="button" id="duel-manif-leurre" class="secondaire">🎭 Fausse piste</button>
-  </div>
-  <div class="camp-duel">
-    <strong>🛡 Joueur 2 — Police</strong>
-    <button type="button" id="duel-pol-barrage">Barrage ici</button>
-    <button type="button" id="duel-pol-reserve">Réserve</button>
-    <button type="button" id="duel-pol-metro" class="secondaire">🚇 Station</button>
-  </div>
-</section>
-
-<div id="menu-accueil" class="modale carte-seul" hidden>
-  <div class="carte-modale">
-    <h1>Pavé</h1>
-    <p class="discret">Simulation stratégique de manifestation dans un mini-Paris haussmannien.</p>
-    <div class="grille-menu">
-      <label>Mode de jeu
-        <select id="menu-mode">
-          <option value="solo_manif">✊ Solo — Manifestants</option>
-          <option value="solo_police">🛡 Solo — Forces de l'ordre</option>
-          <option value="duel">⚔ Duel à deux (même écran)</option>
-          <option value="spectateur" selected>👁 Spectateur (IA contre IA)</option>
-        </select>
-      </label>
-      <label>Durée de partie
-        <select id="menu-duree">
-          <option value="rapide">5 min (14h → 18h)</option>
-          <option value="normale" selected>15 min (13h → 19h)</option>
-          <option value="longue">25 min (12h → 20h)</option>
-        </select>
-      </label>
-      <label>Difficulté IA
-        <select id="menu-diff">
-          <option value="facile">Facile</option>
-          <option value="normal" selected>Normal</option>
-          <option value="difficile">Difficile</option>
-          <option value="ultra">Ultra-difficile</option>
-        </select>
-      </label>
-      <label>Scénario
-        <select id="menu-scenario">
-          <option value="aleatoire" selected>🎲 Tirage au hasard</option>
-          <option value="classique">Classique Est-Parisien</option>
-          <option value="institutions">Pression sur les institutions</option>
-          <option value="ponts">La traversée de Paris</option>
-        </select>
-      </label>
-      <label>Graine (déterministe)
-        <input id="menu-graine" type="number" min="1" max="999999" value="1">
-      </label>
-      <div class="options-menu">
-        <label class="case"><input id="menu-metro" type="checkbox" checked> Option Métro</label>
-        <label class="case"><input id="menu-leurre" type="checkbox" checked> Option Fausses pistes</label>
-      </div>
-    </div>
-    <div class="ligne actions-modale">
-      <button type="button" id="btn-lancer-partie">Lancer la partie</button>
-      <button type="button" id="btn-fermer-menu" class="secondaire">Fermer / Vue libre</button>
-    </div>
-  </div>
-</div>
-
+<!-- Écran de bilan de fin de partie -->
 <div id="ecran-bilan" class="modale carte-seul" hidden>
   <div class="carte-modale bilan">
     <h2 id="bilan-verdict">Bilan de la manifestation</h2>
@@ -374,17 +458,22 @@
     <h3>Les Unes du lendemain</h3>
     <div id="bilan-unes" class="grille-unes"></div>
     <div class="ligne actions-modale">
-      <button type="button" id="btn-bilan-rejouer">Rejouer</button>
-      <button type="button" id="btn-bilan-replay" class="secondaire">▶ Voir le replay</button>
-      <button type="button" id="btn-bilan-partager" class="secondaire">🔗 Partager lien</button>
-      <button type="button" id="btn-bilan-video" class="secondaire">🎬 Export vidéo</button>
-      <button type="button" id="btn-bilan-menu" class="secondaire">Menu principal</button>
-      <button type="button" id="btn-bilan-libre" class="secondaire">Continuer en libre</button>
+      <button type="button" id="btn-bilan-rejouer" class="btn-primaire">Rejouer</button>
+      <button type="button" id="btn-bilan-replay" class="btn-sec">▶ Voir le replay</button>
+      <button type="button" id="btn-bilan-partager" class="btn-sec">🔗 Partager lien</button>
+      <button type="button" id="btn-bilan-video" class="btn-sec">🎬 Export vidéo</button>
+      <button type="button" id="btn-bilan-menu" class="btn-sec">Menu principal</button>
+      <button type="button" id="btn-bilan-libre" class="btn-sec">Continuer en libre</button>
     </div>
   </div>
 </div>
 
-<div id="chargement" role="status">Construction de Paris…</div>
+<div id="chargement" role="status">
+  <div class="loader-box">
+    <strong>PAVÉ</strong>
+    <span>Construction du Grand Paris haussmannien…</span>
+  </div>
+</div>
 <div id="erreur" role="alert" hidden>
   <h1>Oups, Pavé ne peut pas démarrer</h1>
   <p id="erreur-texte"></p>

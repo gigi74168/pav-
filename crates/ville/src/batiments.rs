@@ -66,31 +66,36 @@ fn essayer(
     true
 }
 
-/// Façades continues le long des deux côtés de chaque axe.
+/// Façades continues le long des deux côtés de chaque axe, avec largeurs haussmanniennes variées.
 pub fn facades_des_axes(carte: &Carte, m: &mut Masque, out: &mut Vec<Immeuble>) {
     for (ia, a) in carte.axes.iter().enumerate() {
         for (cote, signe) in [(0u32, 1.0f32), (1, -1.0)] {
-            let off = a.largeur / 2.0 + PROF / 2.0 + 0.5;
+            let off = a.largeur / 2.0 + PROF / 2.0 + 0.8;
             let pts = geo::decaler(&a.points, off * signe);
             let mut parcouru = 0.0f32;
-            for s in pts.windows(2) {
+            for (is, s) in pts.windows(2).enumerate() {
                 let v = geo::sub(s[1], s[0]);
                 let lg = geo::len(v);
-                if lg < LARG {
+                if lg < 12.0 {
                     parcouru += lg;
                     continue;
                 }
                 let d = geo::mul(v, 1.0 / lg);
                 let dir = if signe > 0.0 { d } else { geo::mul(d, -1.0) };
-                let mut t = LARG / 2.0;
-                while t <= lg - LARG / 2.0 {
-                    let c = geo::add(s[0], geo::mul(d, t));
-                    let k = ((parcouru + t) / LARG) as u32;
-                    let serie = hacher3(ia as i32, cote as i32, k / 5);
-                    let ind = hacher3(ia as i32, cote as i32, k ^ 0xabc0_0000);
+                let mut t = 0.0f32;
+                let mut k = 0u32;
+                while t + 12.0 <= lg {
+                    let ind = hacher3(ia as i32 * 31 + is as i32, cote as i32, k ^ 0xabc0_0000);
+                    let larg = (13.0 + 4.5 * unite(hacher(ind ^ 0x41a))).min(lg - t);
+                    if larg < 11.0 {
+                        break;
+                    }
+                    let c = geo::add(s[0], geo::mul(d, t + larg * 0.5));
+                    let serie = hacher3(ia as i32, cote as i32, ((parcouru + t) / 65.0) as u32);
                     let h = hauteur_serie(serie, ind);
-                    essayer(m, out, c, [LARG / 2.0, PROF / 2.0], dir, h, style(ind, 0));
-                    t += LARG;
+                    essayer(m, out, c, [larg * 0.5, PROF * 0.5], dir, h, style(ind, 0));
+                    t += larg + 0.25;
+                    k += 1;
                 }
                 parcouru += lg;
             }
@@ -482,4 +487,63 @@ pub fn arbres(carte: &Carte, m: &Masque) -> Vec<Arbre> {
         }
     }
     out
+}
+
+/// Extension géante autour de la zone jouable (horizon parisien continu sur 2,8 km dans chaque direction).
+/// Ces îlots extérieurs habillent l'horizon sans jamais interférer avec la zone tactique jouable.
+pub const MARGE_HORIZON: f32 = 2_800.0;
+
+pub fn couronne_grand_paris(carte: &Carte, out: &mut Vec<Immeuble>, arbres: &mut Vec<Arbre>) {
+    let (lo, hi) = (carte.min, carte.max);
+    let pas = 58.0f32;
+    let i0 = ((lo[0] - MARGE_HORIZON) / pas).floor() as i32;
+    let i1 = ((hi[0] + MARGE_HORIZON) / pas).ceil() as i32;
+    let j0 = ((lo[1] - MARGE_HORIZON) / pas).floor() as i32;
+    let j1 = ((hi[1] + MARGE_HORIZON) / pas).ceil() as i32;
+    for j in j0..=j1 {
+        for i in i0..=i1 {
+            let cx = (i as f32 + 0.5) * pas;
+            let cy = (j as f32 + 0.5) * pas;
+            // Garde la zone jouable + un boulevard périphérique de 42 m libre.
+            if cx >= lo[0] - 42.0 && cx <= hi[0] + 42.0 && cy >= lo[1] - 42.0 && cy <= hi[1] + 42.0
+            {
+                continue;
+            }
+            // Grands axes radiaux de banlieue laissés ouverts.
+            if i.rem_euclid(7) == 0 || j.rem_euclid(6) == 0 {
+                let h = hacher3(i, j, 0x9911);
+                if unite(h) < 0.35 {
+                    arbres.push(Arbre {
+                        pos: [cx, cy],
+                        rayon: 4.5 + 2.5 * unite(hacher(h)),
+                        couleur: VERTS[(h % 5) as usize],
+                    });
+                }
+                continue;
+            }
+            let h = hacher3(i, j, 0x44cc);
+            let u = unite(h);
+            if u < 0.14 {
+                // Petits squares / parcs de périphérie
+                arbres.push(Arbre {
+                    pos: [cx, cy],
+                    rayon: 6.0 + 4.0 * unite(hacher(h ^ 7)),
+                    couleur: VERTS[(h % 5) as usize],
+                });
+                continue;
+            }
+            let ang = ((h >> 12) % 4) as f32 * 0.22 - 0.33;
+            let (s, c) = geo::sin_cos(ang);
+            let demi_x = 16.0 + 7.5 * unite(hacher(h ^ 13));
+            let demi_y = 14.0 + 6.5 * unite(hacher(h ^ 29));
+            let haut = 12.0 + 11.5 * unite(hacher(h ^ 53));
+            out.push(Immeuble {
+                pos: [cx, cy],
+                demi: [demi_x, demi_y],
+                dir: [c, s],
+                hauteur: haut,
+                style: style(h, 0),
+            });
+        }
+    }
 }

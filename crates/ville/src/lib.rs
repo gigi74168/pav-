@@ -134,8 +134,15 @@ impl Ville {
         batiments::facades_des_places(carte, &mut masque, &mut immeubles);
         batiments::quartiers(carte, &mut masque, &mut immeubles, &mut rues_secondaires);
         let mut arbres = batiments::arbres(carte, &masque);
+        batiments::couronne_grand_paris(carte, &mut immeubles, &mut arbres);
         let sol = sol::generer(carte, &rues_secondaires);
-        let tuiles = trier_en_tuiles(carte.min, carte.max, &mut immeubles, &mut arbres);
+        let m = batiments::MARGE_HORIZON;
+        let tuiles = trier_en_tuiles(
+            [carte.min[0] - m, carte.min[1] - m],
+            [carte.max[0] + m, carte.max[1] + m],
+            &mut immeubles,
+            &mut arbres,
+        );
         let etiquettes = carte
             .lieux
             .iter()
@@ -145,7 +152,7 @@ impl Ville {
                 pos: [
                     l.pos[0],
                     l.pos[1],
-                    if l.monument.is_some() { 32.0 } else { 18.0 },
+                    if l.monument.is_some() { 38.0 } else { 20.0 },
                 ],
                 importance: l.importance,
                 sensible: l.sensible,
@@ -238,7 +245,7 @@ mod tests {
         assert_eq!(a.immeubles, b.immeubles);
         assert_eq!(a.sol, b.sol);
         let n = a.immeubles.len();
-        assert!((8_000..80_000).contains(&n), "{n} immeubles");
+        assert!((8_000..120_000).contains(&n), "{n} immeubles");
         assert!(a.arbres.len() > 1_000, "{} arbres", a.arbres.len());
         assert!(!a.monuments.indices.is_empty());
     }
@@ -248,6 +255,13 @@ mod tests {
         let c = carte();
         let v = Ville::generer(&c);
         for b in &v.immeubles {
+            if b.pos[0] < v.min[0]
+                || b.pos[0] > v.max[0]
+                || b.pos[1] < v.min[1]
+                || b.pos[1] > v.max[1]
+            {
+                continue;
+            }
             assert!(
                 !v.masque.ouvert(b.pos),
                 "immeuble sur une rue ou dans l'eau en {:?}",

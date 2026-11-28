@@ -88,6 +88,7 @@ pub struct Game {
     manif_en_cours: bool,
     vitesse_sim: f32,
     daltonien: bool,
+    orbite_menu: bool,
     banc: Option<World>,
     etiquettes: Vec<Etiquette>,
     /// x, y (pixels CSS), opacité — lu directement par le JS dans la mémoire wasm.
@@ -270,6 +271,7 @@ impl Game {
             manif_en_cours: true,
             vitesse_sim: 1.0,
             daltonien: false,
+            orbite_menu: false,
             banc,
             etiquettes,
             ecran_etiquettes: vec![0.0; n_etiq * 3],
@@ -290,6 +292,9 @@ impl Game {
     pub fn frame(&mut self, dt_ms: f64) {
         let dt = (dt_ms / 1000.0).min(0.25);
         self.temps += dt;
+        if self.orbite_menu {
+            self.camera.cap += dt as f32 * 0.08;
+        }
         self.controle.clavier(&mut self.camera, dt as f32);
         self.camera.borner(self.bornes.0, self.bornes.1);
         if self.heure_auto && !self.partie.horloge_liee {
@@ -1358,6 +1363,23 @@ impl Game {
     pub fn set_daltonien(&mut self, actif: bool) {
         self.daltonien = actif;
     }
+    pub fn set_orbite_menu(&mut self, actif: bool) {
+        self.orbite_menu = actif;
+        if actif {
+            self.camera.inclinaison = 0.88;
+            self.camera.distance = 820.0;
+        }
+    }
+    pub fn aller_au_lieu(&mut self, id: &str, distance: f32) {
+        if let Some(c) = &self.carte
+            && let Some(l) = c.lieu(id)
+        {
+            self.partie.camera_auto = false;
+            self.camera.cible = l.pos;
+            self.camera.distance = distance.clamp(90.0, 4500.0);
+            self.camera.inclinaison = 0.92;
+        }
+    }
 
     // ------------------------------------------------------------ mesures
 
@@ -1475,6 +1497,98 @@ pub fn empreinte_graphe_mobilier() -> String {
     format!("{h:016x}")
 }
 
+/// Construit une figurine 3D de policier en tenue de maintien de l'ordre (gilet tactique, casque à visière, bouclier).
+fn figurine_policier(out: &mut Maillage, r: &Repere, x: f32, y: f32, bouclier_col: Option<u32>) {
+    let marine = rgba(22, 38, 76, 255);
+    let gilet = rgba(16, 22, 34, 255);
+    let casque = rgba(28, 52, 108, 255);
+    let visiere = rgba(138, 186, 224, 255);
+    let peau = rgba(224, 186, 152, 255);
+    let bande_jaune = rgba(244, 206, 54, 255);
+    // Jambes
+    out.boite(r, [x, y - 0.16, 0.0], [0.16, 0.12], 0.92, marine);
+    out.boite(r, [x, y + 0.16, 0.0], [0.16, 0.12], 0.92, marine);
+    // Torse + gilet pare-balles tactique + bande réfléchissante
+    out.boite(r, [x, y, 0.92], [0.24, 0.34], 0.82, gilet);
+    out.boite(r, [x + 0.25, y, 1.32], [0.04, 0.26], 0.14, bande_jaune);
+    // Visage + casque intégral + visière
+    out.boite(r, [x, y, 1.74], [0.18, 0.18], 0.34, peau);
+    out.boite(r, [x - 0.02, y, 1.94], [0.24, 0.24], 0.30, casque);
+    out.boite(r, [x + 0.21, y, 1.82], [0.06, 0.22], 0.24, visiere);
+    // Bouclier de maintien de l'ordre devant l'agent
+    if let Some(col_b) = bouclier_col {
+        out.boite(r, [x + 0.52, y, 0.38], [0.08, 0.44], 1.48, gilet);
+        out.boite(r, [x + 0.58, y, 0.52], [0.05, 0.38], 1.18, col_b);
+        out.boite(r, [x + 0.59, y, 1.36], [0.06, 0.32], 0.26, visiere);
+    }
+}
+
+/// Construit une figurine 3D de journaliste ou caméraman (gilet pare-balles PRESSE bleu, casque, micro ou caméra épaule).
+fn figurine_presse(out: &mut Maillage, r: &Repere, x: f32, y: f32, cameraman: bool) {
+    let pantalon = rgba(46, 52, 64, 255);
+    let gilet_presse = rgba(28, 108, 212, 255);
+    let patch_presse = rgba(248, 214, 48, 255);
+    let casque_presse = rgba(36, 128, 232, 255);
+    let peau = rgba(230, 190, 156, 255);
+    let noir = rgba(26, 28, 34, 255);
+    let voyant = rgba(238, 48, 42, 255);
+    // Jambes
+    out.boite(r, [x, y - 0.15, 0.0], [0.15, 0.11], 0.90, pantalon);
+    out.boite(r, [x, y + 0.15, 0.0], [0.15, 0.11], 0.90, pantalon);
+    // Torse + gilet pare-balles bleu PRESSE + écusson jaune PRESSE devant & dos
+    out.boite(r, [x, y, 0.90], [0.24, 0.34], 0.80, gilet_presse);
+    out.boite(r, [x + 0.25, y, 1.24], [0.04, 0.24], 0.22, patch_presse);
+    out.boite(r, [x - 0.25, y, 1.24], [0.04, 0.24], 0.22, patch_presse);
+    // Visage + casque bleu PRESSE
+    out.boite(r, [x, y, 1.70], [0.18, 0.18], 0.34, peau);
+    out.boite(r, [x - 0.02, y, 1.92], [0.24, 0.24], 0.28, casque_presse);
+    out.boite(r, [x + 0.22, y, 1.98], [0.04, 0.18], 0.10, patch_presse);
+    if cameraman {
+        // Grande caméra broadcast TV sur l'épaule droite + objectif + voyant rouge REC
+        out.boite(r, [x + 0.25, y + 0.34, 1.62], [0.58, 0.18], 0.34, noir);
+        out.boite(
+            r,
+            [x + 0.88, y + 0.34, 1.68],
+            [0.22, 0.14],
+            0.22,
+            rgba(84, 96, 112, 255),
+        );
+        out.boite(r, [x + 0.30, y + 0.34, 1.96], [0.10, 0.10], 0.12, voyant);
+    } else {
+        // Reporter avec micro à bonnette jaune tendu devant lui
+        out.boite(r, [x + 0.42, y - 0.18, 1.40], [0.22, 0.06], 0.08, noir);
+        out.boite(
+            r,
+            [x + 0.62, y - 0.18, 1.44],
+            [0.10, 0.10],
+            0.16,
+            patch_presse,
+        );
+    }
+}
+
+/// Construit un fourgon CRS / Police 3D détaillé (roues, pare-brise, bande blanche, gyrophare).
+fn fourgon_police(out: &mut Maillage, r: &Repere, cx: f32, cy: f32, long: f32, gyro: u32) {
+    let marine = rgba(24, 46, 92, 255);
+    let blanc = rgba(242, 246, 250, 255);
+    let vitre = rgba(86, 122, 152, 255);
+    let pneu = rgba(24, 26, 30, 255);
+    let phare = rgba(252, 240, 178, 255);
+    // Roues
+    for sx in [-long * 0.62, long * 0.62] {
+        for sy in [-1.32f32, 1.32] {
+            out.boite(r, [cx + sx, cy + sy, 0.0], [0.55, 0.24], 0.85, pneu);
+        }
+    }
+    // Carrosserie + bande blanche + pare-brise + phares + rampe gyrophare
+    out.boite(r, [cx, cy, 0.42], [long, 1.38], 2.25, marine);
+    out.boite(r, [cx, cy, 1.32], [long + 0.05, 1.42], 0.36, blanc);
+    out.boite(r, [cx + long - 0.02, cy, 1.58], [0.10, 1.18], 0.82, vitre);
+    out.boite(r, [cx + long, cy - 0.85, 0.72], [0.08, 0.26], 0.26, phare);
+    out.boite(r, [cx + long, cy + 0.85, 0.72], [0.08, 0.26], 0.26, phare);
+    out.boite(r, [cx + long * 0.35, cy, 2.67], [0.42, 0.88], 0.38, gyro);
+}
+
 /// Construit le maillage 3D « maquette » des unités de police, véhicules, drones, journalistes et leurre (zéro alloc après le 1er appel).
 fn construire_maillage_police(
     p: &DispositifPolice,
@@ -1512,36 +1626,37 @@ fn construire_maillage_police(
             z: 0.0,
         };
         if selection == Some(u.id) {
-            out.boite(&r, [0.0, 0.0, 0.08], [7.5, 4.8], 0.35, sel_or);
+            out.boite(&r, [0.0, 0.0, 0.08], [8.0, 5.2], 0.35, sel_or);
         }
+        let col_b = match u.posture {
+            Posture::Barrage | Posture::Refoulement => bouclier_barrage,
+            _ => bouclier_escorte,
+        };
         match u.genre {
             GenreUnite::Vehicule => {
-                // Deux fourgons lourds bleu marine / bande blanche + gyrophare.
-                for sy in [-2.2f32, 2.2] {
-                    out.boite(&r, [0.0, sy, 0.35], [4.2, 1.35], 2.2, marine);
-                    out.boite(&r, [0.0, sy, 1.35], [4.25, 1.38], 0.4, blanc);
-                    out.boite(&r, [1.5, sy, 2.55], [0.55, 0.7], 0.45, gyro);
+                // Deux fourgons lourds + 4 agents d'appui sur les flancs.
+                for sy in [-2.3f32, 2.3] {
+                    fourgon_police(out, &r, -0.5, sy, 4.1, gyro);
+                }
+                for sy in [-3.4f32, -1.1, 1.1, 3.4] {
+                    figurine_policier(out, &r, 4.6, sy, Some(col_b));
                 }
             }
             GenreUnite::Brav => {
-                // Formation mobile rapide (3 motos / binômes compacts).
+                // 3 motos BRAV rapides avec motards casqués.
                 for k in -1..=1 {
-                    let y = k as f32 * 2.0;
-                    out.boite(&r, [0.0, y, 0.3], [1.6, 0.55], 1.5, marine);
-                    out.boite(&r, [0.5, y, 1.8], [0.45, 0.45], 0.5, gyro);
+                    let y = k as f32 * 2.2;
+                    out.boite(&r, [0.0, y, 0.25], [1.45, 0.42], 0.85, marine);
+                    out.boite(&r, [0.95, y, 0.95], [0.22, 0.28], 0.30, gyro);
+                    figurine_policier(out, &r, -0.15, y, None);
                 }
             }
             GenreUnite::Crs | GenreUnite::Mobile => {
-                // Fourgon + ligne de boucliers devant selon posture.
-                out.boite(&r, [-2.0, 0.0, 0.35], [3.4, 1.4], 2.1, marine);
-                out.boite(&r, [-2.0, 0.0, 1.25], [3.45, 1.43], 0.35, blanc);
-                out.boite(&r, [-0.6, 0.0, 2.45], [0.5, 0.65], 0.4, gyro);
-                let col_b = match u.posture {
-                    Posture::Barrage | Posture::Refoulement => bouclier_barrage,
-                    _ => bouclier_escorte,
-                };
-                out.boite(&r, [2.6, 0.0, 0.15], [0.65, 5.2], 1.85, marine);
-                out.boite(&r, [3.1, 0.0, 0.45], [0.22, 5.1], 1.25, col_b);
+                // Fourgon CRS + escouade de 5 policiers 3D en ligne avec boucliers & casques !
+                fourgon_police(out, &r, -2.6, 0.0, 3.4, gyro);
+                for k in -2..=2 {
+                    figurine_policier(out, &r, 2.8, k as f32 * 1.45, Some(col_b));
+                }
             }
         }
     }
@@ -1575,7 +1690,7 @@ fn construire_maillage_police(
         }
     }
 
-    // Journalistes (véhicules/équipes presse), stations métro fermées et balise « fausse piste ».
+    // Équipes presse 3D : van satellite + reporter en gilet pare-balles PRESSE + caméraman casqué avec caméra épaule !
     if let Some(s) = soc {
         for j in &s.journalistes {
             let r = Repere {
@@ -1583,9 +1698,14 @@ fn construire_maillage_police(
                 dir: j.dir,
                 z: 0.0,
             };
-            out.boite(&r, [0.0, 0.0, 0.25], [2.4, 1.25], 1.85, blanc);
-            out.boite(&r, [0.0, 0.0, 2.1], [1.1, 1.1], 0.55, presse_jaune);
-            out.cylindre(&r, [0.4, 0.0, 2.6], 0.2, 2.4, 5, drone_corps);
+            // Van TV satellite
+            out.boite(&r, [-1.8, 0.0, 0.35], [2.4, 1.25], 1.95, blanc);
+            out.boite(&r, [-1.8, 0.0, 1.20], [2.45, 1.28], 0.36, presse_jaune);
+            out.cylindre(&r, [-1.4, 0.0, 2.30], 0.18, 2.2, 6, drone_corps);
+            out.cone_tronque(&r, [-1.4, 0.0, 4.30], 0.15, 1.15, 0.55, 8, blanc); // parabole
+            // Reporter + Caméraman 3D devant le van
+            figurine_presse(out, &r, 1.9, -0.95, false);
+            figurine_presse(out, &r, 1.7, 0.95, true);
         }
         for st in &s.stations {
             if !st.ouverte {
