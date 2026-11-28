@@ -148,6 +148,54 @@ impl Replay {
         self.ordres.push(o);
         Ok(())
     }
+
+    /// Encode le replay en chaîne URL-safe (base64url sans padding) pour le partage par lien.
+    pub fn encoder_base64url(&self) -> String {
+        const ALPH: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+        let b = self.encoder();
+        let mut out = String::with_capacity(b.len().div_ceil(3) * 4);
+        for chunk in b.chunks(3) {
+            let n = match chunk.len() {
+                3 => ((chunk[0] as u32) << 16) | ((chunk[1] as u32) << 8) | chunk[2] as u32,
+                2 => ((chunk[0] as u32) << 16) | ((chunk[1] as u32) << 8),
+                _ => (chunk[0] as u32) << 16,
+            };
+            out.push(ALPH[((n >> 18) & 63) as usize] as char);
+            out.push(ALPH[((n >> 12) & 63) as usize] as char);
+            if chunk.len() >= 2 {
+                out.push(ALPH[((n >> 6) & 63) as usize] as char);
+            }
+            if chunk.len() == 3 {
+                out.push(ALPH[(n & 63) as usize] as char);
+            }
+        }
+        out
+    }
+
+    /// Décode un replay depuis une chaîne base64url.
+    pub fn decoder_base64url(s: &str) -> Result<Replay, ErreurReplay> {
+        let mut bytes = Vec::with_capacity(s.len() * 3 / 4);
+        let mut buf = 0u32;
+        let mut bits = 0u32;
+        for b in s.bytes() {
+            let v = match b {
+                b'A'..=b'Z' => b - b'A',
+                b'a'..=b'z' => b - b'a' + 26,
+                b'0'..=b'9' => b - b'0' + 52,
+                b'-' => 62,
+                b'_' => 63,
+                b'=' | b'\n' | b'\r' | b' ' => continue,
+                _ => return Err(ErreurReplay::PasUnReplay),
+            };
+            buf = (buf << 6) | v as u32;
+            bits += 6;
+            if bits >= 8 {
+                bits -= 8;
+                bytes.push(((buf >> bits) & 0xff) as u8);
+            }
+        }
+        Self::decoder(&bytes)
+    }
 }
 
 #[cfg(test)]

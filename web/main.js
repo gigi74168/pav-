@@ -1,5 +1,7 @@
 // Colle minimale : vérifications, chargement du wasm, boucle d'affichage, entrées, étiquettes et UI.
 // Toute la logique du jeu est en Rust (pkg/pave_game_bg.wasm).
+import { AudioProcedural } from './audio.js';
+import { exporterVideo, telechargerOuPartager } from './export.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -396,7 +398,81 @@ async function demarrer() {
     $('retour-action').textContent = jeu.metro_basculer_cible() || 'Aucune station proche.';
   });
   $('cam-auto').addEventListener('change', (e) => jeu.set_camera_auto(e.target.checked));
-  if (mode === 'carte' && params.get('menu') === '1') {
+
+  // ---- Replay partageable, musique procédurale et export vidéo (étape 9)
+  const audio = new AudioProcedural();
+  $('btn-audio').addEventListener('click', () => {
+    const on = audio.basculer();
+    $('btn-audio').textContent = on ? '🔊 Musique' : '🔇 Son';
+  });
+  const partagerReplay = async () => {
+    const code = jeu.exporter_replay();
+    const url = `${location.origin}${location.pathname}?replay=${code}`;
+    if (navigator.share) {
+      try {
+        await navigator.share({ title: 'Pavé — Replay de manifestation', text: 'Revois ma manifestation sur Pavé !', url });
+        $('retour-action').textContent = '🔗 Lien de replay partagé !';
+        return;
+      } catch { /* annulation : repli presse-papiers */ }
+    }
+    try {
+      await navigator.clipboard.writeText(url);
+      $('retour-action').textContent = `🔗 Lien copié (${code.length} car.) !`;
+    } catch {
+      prompt('Copie ce lien de replay :', url);
+    }
+  };
+  const lancerLectureReplay = (code) => {
+    try {
+      jeu.charger_replay(code);
+      $('ecran-bilan').hidden = true;
+      $('menu-accueil').hidden = true;
+      $('bandeau-replay').hidden = false;
+      $('replay-info').textContent = `Caméra libre · ${jeu.replay_nb_ordres()} ordre(s) enregistré(s)`;
+      bilanAffiche = false;
+      majObjectifs();
+      majUiTactique();
+    } catch (e) {
+      $('retour-action').textContent = 'Replay invalide : ' + e;
+    }
+  };
+  let exportEnCours = false;
+  const lancerExportVideo = async () => {
+    if (exportEnCours) return;
+    exportEnCours = true;
+    $('ecran-bilan').hidden = true;
+    if (!jeu.manif_en_cours()) jeu.reprendre_libre();
+    $('bandeau-export').hidden = false;
+    $('export-texte').textContent = '🎬 Enregistrement vidéo…';
+    $('export-barre').value = 0;
+    try {
+      const { blob, ext, type } = await exporterVideo(canvas, audio, 10, (p) => {
+        $('export-barre').value = Math.round(p * 100);
+      });
+      const modeSortie = await telechargerOuPartager(blob, `pave-manif.${ext}`, type);
+      $('retour-action').textContent = modeSortie === 'partage'
+        ? `🎬 Vidéo .${ext} partagée !`
+        : `🎬 Vidéo .${ext} téléchargée (${(blob.size / 1024).toFixed(0)} Ko) !`;
+    } catch (e) {
+      $('retour-action').textContent = String(e);
+    } finally {
+      $('bandeau-export').hidden = true;
+      exportEnCours = false;
+    }
+  };
+  $('btn-partager').addEventListener('click', partagerReplay);
+  $('btn-bilan-partager').addEventListener('click', partagerReplay);
+  $('btn-video').addEventListener('click', lancerExportVideo);
+  $('btn-bilan-video').addEventListener('click', lancerExportVideo);
+  $('btn-bilan-replay').addEventListener('click', () => lancerLectureReplay(jeu.exporter_replay()));
+  $('btn-replay-quitter').addEventListener('click', () => {
+    jeu.quitter_replay();
+    $('bandeau-replay').hidden = true;
+  });
+  const replayUrl = params.get('replay');
+  if (mode === 'carte' && replayUrl) {
+    lancerLectureReplay(replayUrl);
+  } else if (mode === 'carte' && params.get('menu') === '1') {
     $('menu-accueil').hidden = false;
   }
 
@@ -494,6 +570,7 @@ async function demarrer() {
         const tens = Math.round(jeu.societe_tension());
         $('soc-tension').textContent = tens;
         $('rempl-tension').style.width = `${tens}%`;
+        audio.setTension(tens);
         const nMed = jeu.nb_medias();
         if (nMed > 0) {
           if (++mediaTick % 12 === 0) mediaIdx = (mediaIdx + 1) % nMed;

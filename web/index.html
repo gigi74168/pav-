@@ -21,11 +21,24 @@
   <button type="button" id="btn-menu" class="mini-pill carte-seul">Menu</button>
   <span id="chrono-partie" class="discret carte-seul" title="Temps restant de la partie">15:00</span>
   <button type="button" id="btn-bilan" class="mini-pill carte-seul">Bilan</button>
+  <button type="button" id="btn-audio" class="mini-pill carte-seul" title="Musique procédurale adaptative">🔇 Son</button>
+  <button type="button" id="btn-partager" class="mini-pill carte-seul" title="Partager un lien de replay">🔗 Replay</button>
+  <button type="button" id="btn-video" class="mini-pill carte-seul" title="Exporter une vidéo (10 s) avec musique">🎬 Vidéo</button>
   <nav class="modes">
     <a href="./" id="lien-carte">Carte</a>
     <a href="?mode=banc" id="lien-banc">Banc d'essai</a>
   </nav>
 </header>
+
+<div id="bandeau-export" class="alerte-evenement carte-seul" style="position:fixed;top:52px;left:12px;z-index:13;display:flex;align-items:center;gap:8px" hidden>
+  <span id="export-texte">Export vidéo…</span>
+  <progress id="export-barre" max="100" value="0" style="width:110px"></progress>
+</div>
+<div id="bandeau-replay" class="bandeau-duel carte-seul" style="top:52px" hidden>
+  <strong>▶ Lecture Replay</strong>
+  <span id="replay-info">Caméra libre · déterministe</span>
+  <button type="button" id="btn-replay-quitter" class="mini-pill">Quitter le replay</button>
+</div>
 
 <section id="bandeau-societe" class="carte-seul" aria-label="Opinion, tension et médias">
   <div class="jauges-soc">
@@ -340,6 +353,9 @@
     <div id="bilan-unes" class="grille-unes"></div>
     <div class="ligne actions-modale">
       <button type="button" id="btn-bilan-rejouer">Rejouer</button>
+      <button type="button" id="btn-bilan-replay" class="secondaire">▶ Voir le replay</button>
+      <button type="button" id="btn-bilan-partager" class="secondaire">🔗 Partager lien</button>
+      <button type="button" id="btn-bilan-video" class="secondaire">🎬 Export vidéo</button>
       <button type="button" id="btn-bilan-menu" class="secondaire">Menu principal</button>
       <button type="button" id="btn-bilan-libre" class="secondaire">Continuer en libre</button>
     </div>
