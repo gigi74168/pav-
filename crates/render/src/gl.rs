@@ -129,29 +129,354 @@ const ATTR_ARBRE: &[Attr] = &[
 ];
 const TAILLE_ARBRE: i32 = std::mem::size_of::<Arbre>() as i32;
 
-/// Gabarit d'immeuble : 9 faces (4 murs, 2 brisis, terrasson, 2 pignons de toit).
-/// Sommet = (sx, sy, niveau, face) en i8.
-fn gabarit_immeuble() -> (Vec<i8>, Vec<u16>) {
-    let faces: [[(i8, i8, i8); 4]; 9] = [
-        [(-1, -1, 0), (1, -1, 0), (1, -1, 1), (-1, -1, 1)],
-        [(1, 1, 0), (-1, 1, 0), (-1, 1, 1), (1, 1, 1)],
-        [(-1, 1, 0), (-1, -1, 0), (-1, -1, 1), (-1, 1, 1)],
-        [(1, -1, 0), (1, 1, 0), (1, 1, 1), (1, -1, 1)],
-        [(-1, -1, 1), (1, -1, 1), (1, -1, 2), (-1, -1, 2)],
-        [(1, 1, 1), (-1, 1, 1), (-1, 1, 2), (1, 1, 2)],
-        [(-1, -1, 2), (1, -1, 2), (1, 1, 2), (-1, 1, 2)],
-        [(-1, 1, 1), (-1, -1, 1), (-1, -1, 2), (-1, 1, 2)],
-        [(1, -1, 1), (1, 1, 1), (1, 1, 2), (1, -1, 2)],
+/// Ajoute une boîte orientée dans le gabarit d'immeuble 3D détaillé.
+/// Format sommet : `[sx, sy, h_mult, z_off, nx, ny, nz, part_id]`.
+#[allow(clippy::too_many_arguments)]
+fn push_boite_imm(
+    v: &mut Vec<f32>,
+    idx: &mut Vec<u16>,
+    x0: f32,
+    x1: f32,
+    y0: f32,
+    y1: f32,
+    hm: f32,
+    z0: f32,
+    z1: f32,
+    part: f32,
+) {
+    let faces: [([f32; 3], [[f32; 3]; 4]); 5] = [
+        (
+            [0.0, -1.0, 0.0],
+            [[x0, y0, z0], [x1, y0, z0], [x1, y0, z1], [x0, y0, z1]],
+        ),
+        (
+            [0.0, 1.0, 0.0],
+            [[x1, y1, z0], [x0, y1, z0], [x0, y1, z1], [x1, y1, z1]],
+        ),
+        (
+            [-1.0, 0.0, 0.0],
+            [[x0, y1, z0], [x0, y0, z0], [x0, y0, z1], [x0, y1, z1]],
+        ),
+        (
+            [1.0, 0.0, 0.0],
+            [[x1, y0, z0], [x1, y1, z0], [x1, y1, z1], [x1, y0, z1]],
+        ),
+        (
+            [0.0, 0.0, 1.0],
+            [[x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1]],
+        ),
     ];
-    let mut v = Vec::with_capacity(36 * 4);
-    let mut idx = Vec::with_capacity(54);
-    for (f, q) in faces.iter().enumerate() {
-        let b = (f * 4) as u16;
-        for &(x, y, z) in q {
-            v.extend_from_slice(&[x, y, z, f as i8]);
+    for (n, q) in faces {
+        let b = (v.len() / 8) as u16;
+        for p in q {
+            v.extend_from_slice(&[p[0], p[1], hm, p[2], n[0], n[1], n[2], part]);
         }
         idx.extend_from_slice(&[b, b + 1, b + 2, b, b + 2, b + 3]);
     }
+}
+
+/// Gabarit d'immeuble haussmannien 3D détaillé :
+/// corps principal (9 faces) + corniche 3D + balcons 2e et 5e étages + garde-corps fer forgé
+/// + chaises de bistrot, tables rondes et jardinières fleuries sur les balcons
+/// + store banne de boutique + 3 lucarnes 3D + 2 cheminées en brique avec mitrons.
+fn gabarit_immeuble() -> (Vec<f32>, Vec<u16>) {
+    let mut v = Vec::with_capacity(2400);
+    let mut idx = Vec::with_capacity(600);
+
+    // 1. Corps principal (9 faces : 4 murs, 2 brisis, terrasson, 2 pignons de toit).
+    type FaceGabarit = ([f32; 3], [(f32, f32, f32, f32); 4]);
+    let faces: [FaceGabarit; 9] = [
+        (
+            [0.0, -1.0, 0.0],
+            [
+                (-1.0, -1.0, 0.0, 0.0),
+                (1.0, -1.0, 0.0, 0.0),
+                (1.0, -1.0, 1.0, 0.0),
+                (-1.0, -1.0, 1.0, 0.0),
+            ],
+        ),
+        (
+            [0.0, 1.0, 0.0],
+            [
+                (1.0, 1.0, 0.0, 0.0),
+                (-1.0, 1.0, 0.0, 0.0),
+                (-1.0, 1.0, 1.0, 0.0),
+                (1.0, 1.0, 1.0, 0.0),
+            ],
+        ),
+        (
+            [-1.0, 0.0, 0.0],
+            [
+                (-1.0, 1.0, 0.0, 0.0),
+                (-1.0, -1.0, 0.0, 0.0),
+                (-1.0, -1.0, 1.0, 0.0),
+                (-1.0, 1.0, 1.0, 0.0),
+            ],
+        ),
+        (
+            [1.0, 0.0, 0.0],
+            [
+                (1.0, -1.0, 0.0, 0.0),
+                (1.0, 1.0, 0.0, 0.0),
+                (1.0, 1.0, 1.0, 0.0),
+                (1.0, -1.0, 1.0, 0.0),
+            ],
+        ),
+        (
+            [0.0, -0.9, 0.4],
+            [
+                (-1.0, -1.0, 1.0, 0.0),
+                (1.0, -1.0, 1.0, 0.0),
+                (1.0, -1.0, 1.0, 4.6),
+                (-1.0, -1.0, 1.0, 4.6),
+            ],
+        ),
+        (
+            [0.0, 0.9, 0.4],
+            [
+                (1.0, 1.0, 1.0, 0.0),
+                (-1.0, 1.0, 1.0, 0.0),
+                (-1.0, 1.0, 1.0, 4.6),
+                (1.0, 1.0, 1.0, 4.6),
+            ],
+        ),
+        (
+            [0.0, 0.0, 1.0],
+            [
+                (-1.0, -1.0, 1.0, 4.6),
+                (1.0, -1.0, 1.0, 4.6),
+                (1.0, 1.0, 1.0, 4.6),
+                (-1.0, 1.0, 1.0, 4.6),
+            ],
+        ),
+        (
+            [-1.0, 0.0, 0.0],
+            [
+                (-1.0, 1.0, 1.0, 0.0),
+                (-1.0, -1.0, 1.0, 0.0),
+                (-1.0, -1.0, 1.0, 4.6),
+                (-1.0, 1.0, 1.0, 4.6),
+            ],
+        ),
+        (
+            [1.0, 0.0, 0.0],
+            [
+                (1.0, -1.0, 1.0, 0.0),
+                (1.0, 1.0, 1.0, 0.0),
+                (1.0, 1.0, 1.0, 4.6),
+                (1.0, -1.0, 1.0, 4.6),
+            ],
+        ),
+    ];
+    for (f, (n, q)) in faces.iter().enumerate() {
+        let b = (v.len() / 8) as u16;
+        for &(x, y, hm, zo) in q {
+            v.extend_from_slice(&[x, y, hm, zo, n[0], n[1], n[2], f as f32]);
+        }
+        idx.extend_from_slice(&[b, b + 1, b + 2, b, b + 2, b + 3]);
+    }
+
+    // 2. Grande corniche moulurée 3D en saillie (débord 0,65 m => sy = -1.065)
+    push_boite_imm(
+        &mut v, &mut idx, -1.01, 1.01, -1.065, -1.0, 1.0, -0.55, 0.08, 10.0,
+    );
+
+    // 3. Balcons filants 3D au 2e étage (z = 6.5 m) et au 5e étage (z = H - 3.6 m)
+    for &(hm, z_base) in &[(0.0f32, 6.55f32), (1.0f32, -3.65f32)] {
+        // Dalle de pierre (débord 1,18 m => sy = -1.118)
+        push_boite_imm(
+            &mut v,
+            &mut idx,
+            -0.96,
+            0.96,
+            -1.118,
+            -1.0,
+            hm,
+            z_base,
+            z_base + 0.24,
+            10.0,
+        );
+        // Garde-corps en fer forgé (avant + côtés)
+        push_boite_imm(
+            &mut v,
+            &mut idx,
+            -0.96,
+            0.96,
+            -1.118,
+            -1.106,
+            hm,
+            z_base + 0.24,
+            z_base + 1.15,
+            11.0,
+        );
+        push_boite_imm(
+            &mut v,
+            &mut idx,
+            -0.96,
+            -0.93,
+            -1.118,
+            -1.0,
+            hm,
+            z_base + 0.24,
+            z_base + 1.15,
+            11.0,
+        );
+        push_boite_imm(
+            &mut v,
+            &mut idx,
+            0.93,
+            0.96,
+            -1.118,
+            -1.0,
+            hm,
+            z_base + 0.24,
+            z_base + 1.15,
+            11.0,
+        );
+        // Table de bistrot ronde (pied + plateau) posée sur le balcon
+        push_boite_imm(
+            &mut v,
+            &mut idx,
+            -0.06,
+            0.06,
+            -1.072,
+            -1.050,
+            hm,
+            z_base + 0.24,
+            z_base + 0.88,
+            12.0,
+        );
+        push_boite_imm(
+            &mut v,
+            &mut idx,
+            -0.15,
+            0.15,
+            -1.095,
+            -1.030,
+            hm,
+            z_base + 0.88,
+            z_base + 0.98,
+            12.0,
+        );
+        // Deux chaises de bistrot (assise + dossier) de chaque côté de la table !
+        for sx in [-0.30f32, 0.22] {
+            push_boite_imm(
+                &mut v,
+                &mut idx,
+                sx,
+                sx + 0.12,
+                -1.088,
+                -1.038,
+                hm,
+                z_base + 0.24,
+                z_base + 0.66,
+                12.0,
+            );
+            push_boite_imm(
+                &mut v,
+                &mut idx,
+                sx + 0.01,
+                sx + 0.11,
+                -1.088,
+                -1.074,
+                hm,
+                z_base + 0.66,
+                z_base + 1.12,
+                12.0,
+            );
+        }
+        // Deux jardinières en terre cuite garnies de géraniums aux extrémités du balcon
+        for sx in [-0.84f32, 0.56] {
+            push_boite_imm(
+                &mut v,
+                &mut idx,
+                sx,
+                sx + 0.28,
+                -1.108,
+                -1.078,
+                hm,
+                z_base + 0.85,
+                z_base + 1.16,
+                13.0,
+            );
+            push_boite_imm(
+                &mut v,
+                &mut idx,
+                sx - 0.02,
+                sx + 0.30,
+                -1.114,
+                -1.072,
+                hm,
+                z_base + 1.16,
+                z_base + 1.46,
+                13.0,
+            );
+        }
+    }
+
+    // 4. Store banne rayé parisien incliné au-dessus des vitrines (rez-de-chaussée)
+    {
+        let b = (v.len() / 8) as u16;
+        let q = [
+            (-0.92, -1.165, 0.0, 2.85),
+            (0.92, -1.165, 0.0, 2.85),
+            (0.92, -1.0, 0.0, 3.65),
+            (-0.92, -1.0, 0.0, 3.65),
+        ];
+        for (x, y, hm, zo) in q {
+            v.extend_from_slice(&[x, y, hm, zo, 0.0, -0.45, 0.89, 14.0]);
+        }
+        idx.extend_from_slice(&[b, b + 1, b + 2, b, b + 2, b + 3]);
+        // Lambrequin vertical avant du store
+        push_boite_imm(
+            &mut v, &mut idx, -0.92, 0.92, -1.168, -1.160, 0.0, 2.58, 2.85, 14.0,
+        );
+    }
+
+    // 5. Trois lucarnes 3D en saillie sur le brisis de toit
+    for cx in [-0.58f32, 0.0, 0.58] {
+        push_boite_imm(
+            &mut v,
+            &mut idx,
+            cx - 0.14,
+            cx + 0.14,
+            -1.015,
+            -0.82,
+            1.0,
+            0.55,
+            2.95,
+            15.0,
+        );
+    }
+
+    // 6. Deux souches de cheminées en brique + mitrons terre cuite sur le toit
+    for cx in [-0.48f32, 0.44] {
+        push_boite_imm(
+            &mut v,
+            &mut idx,
+            cx - 0.10,
+            cx + 0.10,
+            -0.22,
+            0.22,
+            1.0,
+            4.5,
+            6.4,
+            16.0,
+        );
+        push_boite_imm(
+            &mut v,
+            &mut idx,
+            cx - 0.06,
+            cx + 0.06,
+            -0.08,
+            0.08,
+            1.0,
+            6.4,
+            7.2,
+            16.0,
+        );
+    }
+
     (v, idx)
 }
 
@@ -170,19 +495,91 @@ fn gabarit_lointain() -> (Vec<i8>, Vec<u16>) {
     (v, idx)
 }
 
-/// Houppier d'arbre : octaèdre étiré à 8 côtés.
+/// Arbre 3D : tronc brun à 6 faces + houppier feuillu à 2 lobes organiques.
+/// Format sommet : `[x, y, z, mat]` (mat = 0 tronc, 1 feuillage).
 fn gabarit_arbre() -> (Vec<f32>, Vec<u16>) {
-    let mut v = Vec::with_capacity(30);
-    for k in 0..8 {
-        let a = k as f32 * core::f32::consts::TAU / 8.0;
-        v.extend_from_slice(&[a.cos(), a.sin(), 0.0]);
+    let mut v = Vec::with_capacity(200);
+    let mut idx = Vec::with_capacity(180);
+    // Tronc (rayon 0.16 * r, z = 0..1)
+    let base = 0u16;
+    for k in 0..6 {
+        let a = k as f32 * core::f32::consts::TAU / 6.0;
+        let (s, c) = a.sin_cos();
+        v.extend_from_slice(&[c * 0.16, s * 0.16, 0.0, 0.0]);
+        v.extend_from_slice(&[c * 0.11, s * 0.11, 1.0, 0.0]);
     }
-    v.extend_from_slice(&[0.0, 0.0, 1.0, 0.0, 0.0, -1.0]);
-    let mut idx = Vec::with_capacity(48);
-    for k in 0..8u16 {
-        let n = (k + 1) % 8;
-        idx.extend_from_slice(&[k, n, 8, n, k, 9]);
+    for k in 0..6u16 {
+        let n = (k + 1) % 6;
+        let (a0, a1, b0, b1) = (
+            base + k * 2,
+            base + k * 2 + 1,
+            base + n * 2,
+            base + n * 2 + 1,
+        );
+        idx.extend_from_slice(&[a0, b0, b1, a0, b1, a1]);
     }
+    // Deux lobes de feuillage superposés (plus naturel et volumineux qu'un seul octaèdre)
+    for &(ox, oy, oz, sc) in &[(0.0f32, 0.0f32, 0.0f32, 1.0f32), (0.18, -0.14, 0.42, 0.72)] {
+        let b = (v.len() / 4) as u16;
+        for k in 0..8 {
+            let a = k as f32 * core::f32::consts::TAU / 8.0;
+            v.extend_from_slice(&[ox + a.cos() * sc, oy + a.sin() * sc, oz, 1.0]);
+        }
+        v.extend_from_slice(&[ox, oy, oz + sc, 1.0, ox, oy, oz - sc * 0.85, 1.0]);
+        for k in 0..8u16 {
+            let n = (k + 1) % 8;
+            idx.extend_from_slice(&[b + k, b + n, b + 8, b + n, b + k, b + 9]);
+        }
+    }
+    (v, idx)
+}
+
+/// Figurine 3D d'un manifestant (jambes animées, torse coloré, tête, pancarte optionnelle).
+/// Format sommet : `[x, y, z, part, nx, ny, nz]`.
+fn gabarit_agent() -> (Vec<f32>, Vec<u16>) {
+    let mut v = Vec::with_capacity(900);
+    let mut idx = Vec::with_capacity(240);
+    let mut boite = |x0: f32, x1: f32, y0: f32, y1: f32, z0: f32, z1: f32, part: f32| {
+        let faces: [([f32; 3], [[f32; 3]; 4]); 5] = [
+            (
+                [0.0, -1.0, 0.0],
+                [[x0, y0, z0], [x1, y0, z0], [x1, y0, z1], [x0, y0, z1]],
+            ),
+            (
+                [0.0, 1.0, 0.0],
+                [[x1, y1, z0], [x0, y1, z0], [x0, y1, z1], [x1, y1, z1]],
+            ),
+            (
+                [-1.0, 0.0, 0.0],
+                [[x0, y1, z0], [x0, y0, z0], [x0, y0, z1], [x0, y1, z1]],
+            ),
+            (
+                [1.0, 0.0, 0.0],
+                [[x1, y0, z0], [x1, y1, z0], [x1, y1, z1], [x1, y0, z1]],
+            ),
+            (
+                [0.0, 0.0, 1.0],
+                [[x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1]],
+            ),
+        ];
+        for (n, q) in faces {
+            let b = (v.len() / 7) as u16;
+            for p in q {
+                v.extend_from_slice(&[p[0], p[1], p[2], part, n[0], n[1], n[2]]);
+            }
+            idx.extend_from_slice(&[b, b + 1, b + 2, b, b + 2, b + 3]);
+        }
+    };
+    // Jambe gauche (0) et jambe droite (1)
+    boite(-0.24, -0.04, -0.14, 0.14, 0.0, 0.88, 0.0);
+    boite(0.04, 0.24, -0.14, 0.14, 0.0, 0.88, 1.0);
+    // Torse / veste + épaules (2)
+    boite(-0.34, 0.34, -0.20, 0.20, 0.88, 1.72, 2.0);
+    // Tête (3)
+    boite(-0.20, 0.20, -0.20, 0.20, 1.72, 2.16, 3.0);
+    // Pancarte brandie (4) : manche + panneau
+    boite(0.28, 0.36, -0.04, 0.04, 1.45, 2.65, 4.0);
+    boite(-0.18, 0.82, -0.06, 0.06, 2.45, 3.10, 4.0);
     (v, idx)
 }
 
@@ -224,6 +621,7 @@ struct Agents {
     tampon: WebGlBuffer,
     data: Vec<u32>,
     count: usize,
+    n_idx: i32,
 }
 
 struct Programmes {
@@ -293,6 +691,8 @@ pub struct Renderer {
     plages_imm: Vec<(u32, u32, bool)>,
     plages_arbres: Vec<(u32, u32)>,
     gabarits: [(WebGlBuffer, WebGlBuffer); 3],
+    n_imm_proche: i32,
+    n_arbre: i32,
     largeur: u32,
     hauteur: u32,
     qualite: Qualite,
@@ -322,7 +722,7 @@ impl Renderer {
 
         let p = Programmes {
             sol: programme(&gl, SOL_VS, SOL_FS, "")?,
-            imm: programme(&gl, &format!("{GABARIT}{IMMEUBLE_VS}"), IMMEUBLE_FS, "")?,
+            imm: programme(&gl, IMMEUBLE_VS, IMMEUBLE_FS, "")?,
             imm_loin: programme(
                 &gl,
                 &format!("{GABARIT}{IMMEUBLE_LOIN_VS}"),
@@ -348,6 +748,8 @@ impl Renderer {
         let (gv, gi) = gabarit_immeuble();
         let (lv, li) = gabarit_lointain();
         let (av, ai) = gabarit_arbre();
+        let n_imm_proche = gi.len() as i32;
+        let n_arbre = ai.len() as i32;
         let gabarits = [
             (
                 tampon(&gl, Gl::ARRAY_BUFFER, octets(&gv), Gl::STATIC_DRAW)?,
@@ -434,15 +836,23 @@ impl Renderer {
             n: 0,
         };
 
-        // Agents : quad + tampon d'instances (x, y, couleur).
-        let quad: [f32; 8] = [-1.0, -1.0, 1.0, -1.0, -1.0, 1.0, 1.0, 1.0];
-        let quad = tampon(&gl, Gl::ARRAY_BUFFER, octets(&quad), Gl::STATIC_DRAW)?;
+        // Agents : figurines 3D instanciées (jambes animées, torse, tête, pancarte).
+        let (fv, fi) = gabarit_agent();
+        let fig_v = tampon(&gl, Gl::ARRAY_BUFFER, octets(&fv), Gl::STATIC_DRAW)?;
+        let fig_i = tampon(&gl, Gl::ELEMENT_ARRAY_BUFFER, octets(&fi), Gl::STATIC_DRAW)?;
         let vao = gl
             .create_vertex_array()
             .ok_or(ErreurRendu::Ressource("VAO"))?;
         gl.bind_vertex_array(Some(&vao));
-        gl.bind_buffer(Gl::ARRAY_BUFFER, Some(&quad));
-        attributs(&gl, &[(0, 2, Gl::FLOAT, false, 0)], 0, 0, 0);
+        gl.bind_buffer(Gl::ARRAY_BUFFER, Some(&fig_v));
+        attributs(
+            &gl,
+            &[(0, 4, Gl::FLOAT, false, 0), (3, 3, Gl::FLOAT, false, 16)],
+            28,
+            0,
+            0,
+        );
+        gl.bind_buffer(Gl::ELEMENT_ARRAY_BUFFER, Some(&fig_i));
         let cap = max_agents.max(1);
         let tampon_agents = gl.create_buffer().ok_or(ErreurRendu::Ressource("agents"))?;
         gl.bind_buffer(Gl::ARRAY_BUFFER, Some(&tampon_agents));
@@ -477,12 +887,15 @@ impl Renderer {
                 tampon: tampon_agents,
                 data: vec![0; cap * 3],
                 count: 0,
+                n_idx: fi.len() as i32,
             },
             u_rayon,
             tuiles: Vec::new(),
             plages_imm: Vec::with_capacity(512),
             plages_arbres: Vec::with_capacity(512),
             gabarits,
+            n_imm_proche,
+            n_arbre,
             largeur: canvas.width(),
             hauteur: canvas.height(),
             qualite: Qualite::Eleve,
@@ -546,31 +959,35 @@ impl Renderer {
                 gl.bind_buffer(Gl::ELEMENT_ARRAY_BUFFER, Some(&self.gabarits[g].1));
                 Ok(vao)
             };
-        // Immeubles
+        // Immeubles : proche (gabarit 3D f32 avec balcons/chaises/stores/cheminées), loin & ombre (boîte légère i8)
         let instances = tampon(&gl, Gl::ARRAY_BUFFER, octets(&v.immeubles), Gl::STATIC_DRAW)?;
-        let mut vaos = Vec::with_capacity(3);
-        for g in [0usize, 1, 1] {
-            let vao = vao_gabarit(g, &[(0, 4, Gl::BYTE, false, 0)], 4)?;
+        let proche = vao_gabarit(
+            0,
+            &[(0, 4, Gl::FLOAT, false, 0), (4, 4, Gl::FLOAT, false, 16)],
+            32,
+        )?;
+        gl.bind_buffer(Gl::ARRAY_BUFFER, Some(&instances));
+        attributs(&gl, ATTR_IMMEUBLE, TAILLE_IMMEUBLE, 0, 1);
+
+        let mut vaos = Vec::with_capacity(2);
+        for _ in 0..2 {
+            let vao = vao_gabarit(1, &[(0, 4, Gl::BYTE, false, 0)], 4)?;
             gl.bind_buffer(Gl::ARRAY_BUFFER, Some(&instances));
             attributs(&gl, ATTR_IMMEUBLE, TAILLE_IMMEUBLE, 0, 1);
             vaos.push(vao);
         }
-        let (ombre, loin, proche) = (
-            vaos.pop().unwrap(),
-            vaos.pop().unwrap(),
-            vaos.pop().unwrap(),
-        );
+        let (ombre, loin) = (vaos.pop().unwrap(), vaos.pop().unwrap());
         self.immeubles = Some(Immeubles {
             proche,
             loin,
             ombre,
             instances,
         });
-        // Arbres
+        // Arbres 3D (tronc + feuillage : vec4)
         let instances = tampon(&gl, Gl::ARRAY_BUFFER, octets(&v.arbres), Gl::STATIC_DRAW)?;
         let mut vaos = Vec::with_capacity(2);
         for _ in 0..2 {
-            let vao = vao_gabarit(2, &[(0, 3, Gl::FLOAT, false, 0)], 12)?;
+            let vao = vao_gabarit(2, &[(0, 4, Gl::FLOAT, false, 0)], 16)?;
             gl.bind_buffer(Gl::ARRAY_BUFFER, Some(&instances));
             attributs(&gl, ATTR_ARBRE, TAILLE_ARBRE, 0, 1);
             vaos.push(vao);
@@ -773,7 +1190,7 @@ impl Renderer {
                     attributs(gl, ATTR_ARBRE, TAILLE_ARBRE, a as i32 * TAILLE_ARBRE, 1);
                     gl.draw_elements_instanced_with_i32(
                         Gl::TRIANGLES,
-                        48,
+                        self.n_arbre,
                         Gl::UNSIGNED_SHORT,
                         0,
                         (b - a) as i32,
@@ -813,7 +1230,7 @@ impl Renderer {
                 let (prog, vao, n) = if loin {
                     (&self.p.imm_loin, &im.loin, 30)
                 } else {
-                    (&self.p.imm, &im.proche, 54)
+                    (&self.p.imm, &im.proche, self.n_imm_proche)
                 };
                 gl.use_program(Some(prog));
                 gl.bind_vertex_array(Some(vao));
@@ -853,7 +1270,7 @@ impl Renderer {
                 attributs(gl, ATTR_ARBRE, TAILLE_ARBRE, a as i32 * TAILLE_ARBRE, 1);
                 gl.draw_elements_instanced_with_i32(
                     Gl::TRIANGLES,
-                    48,
+                    self.n_arbre,
                     Gl::UNSIGNED_SHORT,
                     0,
                     (b - a) as i32,
@@ -894,7 +1311,7 @@ impl Renderer {
             gl.disable(Gl::BLEND);
         }
 
-        // 4. Foule
+        // 4. Foule : figurines 3D instanciées
         let ag = &self.agents;
         if ag.count > 0 {
             gl.use_program(Some(&self.p.agent));
@@ -906,7 +1323,13 @@ impl Renderer {
                 let vue = js_sys::Uint32Array::view(&ag.data[..ag.count * 3]);
                 gl.buffer_sub_data_with_i32_and_array_buffer_view(Gl::ARRAY_BUFFER, 0, &vue);
             }
-            gl.draw_arrays_instanced(Gl::TRIANGLE_STRIP, 0, 4, ag.count as i32);
+            gl.draw_elements_instanced_with_i32(
+                Gl::TRIANGLES,
+                ag.n_idx,
+                Gl::UNSIGNED_SHORT,
+                0,
+                ag.count as i32,
+            );
             stats.appels += 1;
         }
         gl.bind_vertex_array(None);

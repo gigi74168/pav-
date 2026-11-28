@@ -119,10 +119,26 @@ async function demarrer() {
   }, { passive: false });
   const clavier = (bas) => (e) => {
     if (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement) return;
+    if (bas && e.code === 'Escape') {
+      if (!$('panneau-tactique').hidden) {
+        $('panneau-tactique').hidden = true;
+        $('btn-ouvrir-tiroir').classList.remove('actif');
+      } else if (!$('menu-accueil').hidden) {
+        $('menu-accueil').hidden = true;
+        document.body.classList.remove('menu-ouvert');
+        jeu.set_orbite_menu(false);
+      }
+      return;
+    }
     if (jeu.touche(e.code, bas)) e.preventDefault();
-    if (bas && e.code === 'Space' && mode === 'banc') {
-      e.preventDefault();
-      $('bouton-pause').click();
+    if (bas && e.code === 'Space') {
+      if (mode === 'banc') {
+        e.preventDefault();
+        $('bouton-pause').click();
+      } else if (mode === 'carte' && $('menu-accueil').hidden && $('ecran-bilan').hidden) {
+        e.preventDefault();
+        $('btn-manif-toggle').click();
+      }
     }
   };
   window.addEventListener('keydown', clavier(true));
@@ -238,6 +254,27 @@ async function demarrer() {
   $('choix-doctrine').addEventListener('change', (e) => jeu.set_doctrine(e.target.value));
   $('btn-ordre-police').addEventListener('click', () => jeu.deployer_barrage_cible());
   $('btn-reserve').addEventListener('click', () => jeu.engager_reserve_cible());
+  let timerRetour = null;
+  const afficherRetour = (msg) => {
+    const el = $('retour-action');
+    el.textContent = msg;
+    if (timerRetour) clearTimeout(timerRetour);
+    if (msg) {
+      timerRetour = setTimeout(() => { el.textContent = ''; }, 3600);
+    }
+  };
+  $('btn-ouvrir-tiroir').addEventListener('click', () => {
+    const ouvert = !$('panneau-tactique').hidden;
+    $('panneau-tactique').hidden = ouvert;
+    $('btn-ouvrir-tiroir').classList.toggle('actif', !ouvert);
+  });
+  $('btn-fermer-tiroir').addEventListener('click', () => {
+    $('panneau-tactique').hidden = true;
+    $('btn-ouvrir-tiroir').classList.remove('actif');
+  });
+  document.querySelectorAll('[data-lieu]').forEach((b) => b.addEventListener('click', () => {
+    jeu.aller_au_lieu(b.dataset.lieu, 420);
+  }));
   let mediaIdx = 0;
   let mediaTick = 0;
   const majObjectifs = () => {
@@ -247,7 +284,7 @@ async function demarrer() {
     $('texte-objectifs').textContent = camp === 'police'
       ? `Objectif Police : ${jeu.scenario_objectif_police()}`
       : `Objectif : ${jeu.scenario_objectif_manif()}`;
-    $('btn-metro').textContent = camp === 'police' ? '🚇 Fermer/Ouvrir station' : '🚇 Renfort Métro';
+    $('btn-metro').textContent = camp === 'police' ? '🚇 Station' : '🚇 Métro';
   };
   $('choix-scenario').addEventListener('change', (e) => {
     jeu.set_scenario(e.target.value);
@@ -270,17 +307,17 @@ async function demarrer() {
   $('btn-metro').addEventListener('click', () => {
     if (jeu.camp() === 'police') {
       const msg = jeu.metro_basculer_cible();
-      $('retour-action').textContent = msg || 'Aucune station proche.';
+      afficherRetour(msg || 'Aucune station proche.');
     } else {
       const n = jeu.metro_renfort_cible();
-      $('retour-action').textContent = n > 0 ? `+${n} manifestants sortent du métro !` : 'Station fermée ou en recharge.';
+      afficherRetour(n > 0 ? `+${n} manifestants sortent du métro !` : 'Station fermée ou en recharge.');
     }
   });
   $('btn-fausse-piste').addEventListener('click', () => {
     const ok = jeu.declencher_fausse_piste_cible();
-    $('retour-action').textContent = ok
+    afficherRetour(ok
       ? '🎭 Fausse piste active : la police détourne ses unités !'
-      : `Fausse piste indisponible (${jeu.fausse_piste_cooldown_s()} s).`;
+      : `Fausse piste indisponible (${jeu.fausse_piste_cooldown_s()} s).`);
   });
   $('bandeau-une').addEventListener('click', () => {
     const nMed = jeu.nb_medias();
@@ -349,6 +386,29 @@ async function demarrer() {
       $('btn-duel-suivant').textContent = 'Lancer le Duel !';
     }
   };
+  const ouvrirMenu = () => {
+    $('menu-accueil').hidden = false;
+    document.body.classList.add('menu-ouvert');
+    jeu.set_orbite_menu(true);
+  };
+  const fermerMenu = () => {
+    $('menu-accueil').hidden = true;
+    document.body.classList.remove('menu-ouvert');
+    jeu.set_orbite_menu(false);
+  };
+  document.querySelectorAll('.carte-mode').forEach((carte) => carte.addEventListener('click', () => {
+    document.querySelectorAll('.carte-mode').forEach((c) => c.classList.remove('actif'));
+    carte.classList.add('actif');
+    $('menu-mode').value = carte.dataset.mode;
+  }));
+  document.querySelectorAll('.pilules').forEach((groupe) => {
+    const cible = $(groupe.dataset.cible);
+    groupe.querySelectorAll('button').forEach((b) => b.addEventListener('click', () => {
+      groupe.querySelectorAll('button').forEach((x) => x.classList.remove('actif'));
+      b.classList.add('actif');
+      if (cible) cible.value = b.dataset.val;
+    }));
+  });
   const lancerDepuisMenu = () => {
     const mMode = $('menu-mode').value;
     const mDuree = $('menu-duree').value;
@@ -368,35 +428,35 @@ async function demarrer() {
     $('actions-police').hidden = jeu.camp() !== 'police';
     $('choix-difficulte').value = mDiff;
     $('cam-auto').checked = jeu.camera_auto();
-    $('menu-accueil').hidden = true;
+    fermerMenu();
     $('ecran-bilan').hidden = true;
     bilanAffiche = false;
     majObjectifs();
     majUiTactique();
     majPhaseDuel();
   };
-  $('btn-menu').addEventListener('click', () => { $('menu-accueil').hidden = false; });
-  $('btn-fermer-menu').addEventListener('click', () => { $('menu-accueil').hidden = true; });
+  $('btn-menu').addEventListener('click', ouvrirMenu);
+  $('btn-fermer-menu').addEventListener('click', fermerMenu);
   $('btn-lancer-partie').addEventListener('click', lancerDepuisMenu);
   $('btn-bilan').addEventListener('click', () => { jeu.terminer_partie(); afficherBilan(); });
   $('btn-bilan-rejouer').addEventListener('click', lancerDepuisMenu);
-  $('btn-bilan-menu').addEventListener('click', () => { $('ecran-bilan').hidden = true; $('menu-accueil').hidden = false; });
+  $('btn-bilan-menu').addEventListener('click', () => { $('ecran-bilan').hidden = true; ouvrirMenu(); });
   $('btn-bilan-libre').addEventListener('click', () => { $('ecran-bilan').hidden = true; bilanAffiche = false; jeu.reprendre_libre(); });
   $('btn-duel-suivant').addEventListener('click', () => { jeu.avancer_duel(); majPhaseDuel(); majObjectifs(); });
   $('btn-duel-pret').addEventListener('click', () => { jeu.avancer_duel(); majPhaseDuel(); majObjectifs(); });
   $('duel-manif-parcours').addEventListener('click', () => { jeu.set_outil('parcours'); majUiTactique(); });
   $('duel-manif-metro').addEventListener('click', () => {
     const n = jeu.metro_renfort_cible();
-    $('retour-action').textContent = n > 0 ? `+${n} renforts métro (J1)` : 'Station fermée ou en recharge.';
+    afficherRetour(n > 0 ? `+${n} renforts métro (J1)` : 'Station fermée ou en recharge.');
   });
   $('duel-manif-leurre').addEventListener('click', () => {
     const ok = jeu.declencher_fausse_piste_cible();
-    $('retour-action').textContent = ok ? '🎭 Fausse piste posée (J1)' : 'Recharge fausse piste.';
+    afficherRetour(ok ? '🎭 Fausse piste posée (J1)' : 'Recharge fausse piste.');
   });
   $('duel-pol-barrage').addEventListener('click', () => { jeu.deployer_barrage_cible(); });
   $('duel-pol-reserve').addEventListener('click', () => { jeu.engager_reserve_cible(); });
   $('duel-pol-metro').addEventListener('click', () => {
-    $('retour-action').textContent = jeu.metro_basculer_cible() || 'Aucune station proche.';
+    afficherRetour(jeu.metro_basculer_cible() || 'Aucune station proche.');
   });
   $('cam-auto').addEventListener('change', (e) => jeu.set_camera_auto(e.target.checked));
 
@@ -404,7 +464,7 @@ async function demarrer() {
   const audio = new AudioProcedural();
   $('btn-audio').addEventListener('click', () => {
     const on = audio.basculer();
-    $('btn-audio').textContent = on ? '🔊 Musique' : '🔇 Son';
+    $('btn-audio').textContent = on ? '🔊' : '🔇';
   });
   const partagerReplay = async () => {
     const code = jeu.exporter_replay();
@@ -412,13 +472,13 @@ async function demarrer() {
     if (navigator.share) {
       try {
         await navigator.share({ title: 'Pavé — Replay de manifestation', text: 'Revois ma manifestation sur Pavé !', url });
-        $('retour-action').textContent = '🔗 Lien de replay partagé !';
+        afficherRetour('🔗 Lien de replay partagé !');
         return;
       } catch { /* annulation : repli presse-papiers */ }
     }
     try {
       await navigator.clipboard.writeText(url);
-      $('retour-action').textContent = `🔗 Lien copié (${code.length} car.) !`;
+      afficherRetour(`🔗 Lien copié (${code.length} car.) !`);
     } catch {
       prompt('Copie ce lien de replay :', url);
     }
@@ -427,14 +487,14 @@ async function demarrer() {
     try {
       jeu.charger_replay(code);
       $('ecran-bilan').hidden = true;
-      $('menu-accueil').hidden = true;
+      fermerMenu();
       $('bandeau-replay').hidden = false;
       $('replay-info').textContent = `Caméra libre · ${jeu.replay_nb_ordres()} ordre(s) enregistré(s)`;
       bilanAffiche = false;
       majObjectifs();
       majUiTactique();
     } catch (e) {
-      $('retour-action').textContent = 'Replay invalide : ' + e;
+      afficherRetour('Replay invalide : ' + e);
     }
   };
   let exportEnCours = false;
@@ -451,11 +511,11 @@ async function demarrer() {
         $('export-barre').value = Math.round(p * 100);
       });
       const modeSortie = await telechargerOuPartager(blob, `pave-manif.${ext}`, type);
-      $('retour-action').textContent = modeSortie === 'partage'
+      afficherRetour(modeSortie === 'partage'
         ? `🎬 Vidéo .${ext} partagée !`
-        : `🎬 Vidéo .${ext} téléchargée (${(blob.size / 1024).toFixed(0)} Ko) !`;
+        : `🎬 Vidéo .${ext} téléchargée (${(blob.size / 1024).toFixed(0)} Ko) !`);
     } catch (e) {
-      $('retour-action').textContent = String(e);
+      afficherRetour(String(e));
     } finally {
       $('bandeau-export').hidden = true;
       exportEnCours = false;
@@ -473,8 +533,9 @@ async function demarrer() {
   const replayUrl = params.get('replay');
   if (mode === 'carte' && replayUrl) {
     lancerLectureReplay(replayUrl);
-  } else if (mode === 'carte' && params.get('menu') === '1') {
-    $('menu-accueil').hidden = false;
+  } else if (mode === 'carte' && params.get('menu') !== '0') {
+    jeu.aller_au_lieu('republique', 740);
+    ouvrirMenu();
   }
 
   // ---- Qualité adaptative (étape 10) & Accessibilité (étape 11)
@@ -533,7 +594,11 @@ async function demarrer() {
 
   // ---- Heure
   const curseur = $('heure');
-  const majHeure = () => { $('heure-texte').textContent = formatHeure(jeu.heure()); };
+  const majHeure = () => {
+    const txt = formatHeure(jeu.heure());
+    $('heure-texte').textContent = txt;
+    $('heure-badge').textContent = txt;
+  };
   curseur.addEventListener('input', () => { jeu.set_heure(parseFloat(curseur.value)); majHeure(); });
   $('heure-auto').addEventListener('change', (e) => jeu.set_heure_auto(e.target.checked));
   jeu.set_heure(parseFloat(params.get('heure') || curseur.value));

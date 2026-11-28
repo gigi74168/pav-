@@ -6,15 +6,16 @@ use crate::{SommetSol, rgba};
 use pave_data::carte::{Carte, FormeCompilee};
 use pave_data::geo::{self, V2};
 
-pub const BANLIEUE: u32 = rgba(201, 194, 176, 255);
-pub const BASE: u32 = rgba(223, 215, 197, 255);
-pub const PARC: u32 = rgba(150, 178, 112, 255);
-pub const QUAI: u32 = rgba(172, 162, 142, 255);
-pub const EAU: u32 = rgba(98, 142, 166, 255);
-pub const TROTTOIR_C: u32 = rgba(212, 204, 186, 255);
-pub const BITUME: u32 = rgba(112, 115, 122, 255);
-pub const BITUME_CLAIR: u32 = rgba(136, 137, 141, 255);
-pub const PAVES: u32 = rgba(190, 180, 161, 255);
+pub const BANLIEUE: u32 = rgba(196, 189, 174, 255);
+pub const BASE: u32 = rgba(226, 218, 200, 255);
+pub const PARC: u32 = rgba(132, 168, 102, 255);
+pub const QUAI: u32 = rgba(182, 172, 152, 255);
+pub const EAU: u32 = rgba(76, 128, 160, 255);
+pub const TROTTOIR_C: u32 = rgba(218, 210, 192, 255);
+pub const BITUME: u32 = rgba(96, 100, 108, 255);
+pub const BITUME_CLAIR: u32 = rgba(124, 126, 132, 255);
+pub const PAVES: u32 = rgba(198, 187, 166, 255);
+pub const PERIPHERIQUE: u32 = rgba(108, 112, 120, 255);
 
 pub const MAT_UNI: u32 = 0;
 pub const MAT_EAU: u32 = 1;
@@ -78,7 +79,7 @@ impl Sol {
     }
     fn forme(&mut self, c: V2, f: &FormeCompilee, couleur: u32, mat: u32) {
         match *f {
-            FormeCompilee::Cercle { rayon } => self.disque(c, rayon + 6.0, 36, couleur, mat),
+            FormeCompilee::Cercle { rayon } => self.disque(c, rayon + 6.0, 40, couleur, mat),
             FormeCompilee::Rect { demi, dir } => {
                 let (a, b) = (
                     geo::mul(dir, demi[0] + 6.0),
@@ -98,20 +99,34 @@ impl Sol {
 }
 
 pub fn generer(carte: &Carte, rues: &[RueSecondaire]) -> Vec<SommetSol> {
-    let mut s = Sol(Vec::with_capacity(200_000));
+    let mut s = Sol(Vec::with_capacity(220_000));
     let (lo, hi) = (carte.min, carte.max);
+    // Grande couronne d'horizon (Grand Paris)
     s.rect(
-        [lo[0] - 6000.0, lo[1] - 6000.0],
-        [hi[0] + 6000.0, hi[1] + 6000.0],
+        [lo[0] - 8000.0, lo[1] - 8000.0],
+        [hi[0] + 8000.0, hi[1] + 8000.0],
         BANLIEUE,
         MAT_UNI,
+    );
+    // Ceinture verte + Boulevard périphérique délimitant la zone tactique jouable
+    s.rect(
+        [lo[0] - 42.0, lo[1] - 42.0],
+        [hi[0] + 42.0, hi[1] + 42.0],
+        PARC,
+        MAT_HERBE,
+    );
+    s.rect(
+        [lo[0] - 24.0, lo[1] - 24.0],
+        [hi[0] + 24.0, hi[1] + 24.0],
+        PERIPHERIQUE,
+        MAT_BITUME,
     );
     s.rect(lo, hi, BASE, MAT_UNI);
     for p in &carte.parcs {
         s.convexe(&p.points, PARC, MAT_HERBE);
     }
     let seine = &carte.seine;
-    s.polyligne(&seine.points, seine.largeur / 2.0 + 4.0, QUAI, MAT_UNI);
+    s.polyligne(&seine.points, seine.largeur / 2.0 + 6.0, QUAI, MAT_UNI);
     s.polyligne(&seine.points, seine.largeur / 2.0, EAU, MAT_EAU);
     for r in rues {
         s.segment(r.a, r.b, r.demi_largeur, BITUME_CLAIR, MAT_BITUME);
