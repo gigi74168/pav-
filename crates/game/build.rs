@@ -23,4 +23,13 @@ fn main() {
     if let Err(e) = pave_data::Parties::depuis_ron(&texte) {
         panic!("\n\nErreur dans les données du jeu : {e}\n\n");
     }
+
+    let chemin = racine.join("mobilier.ron");
+    println!("cargo:rerun-if-changed={}", chemin.display());
+    let texte = std::fs::read_to_string(&chemin).expect("lecture de data/mobilier.ron");
+    let mobilier = match pave_data::mobilier::CatalogueMobilier::depuis_ron(&texte) {
+        Ok(m) => m,
+        Err(e) => panic!("\n\nErreur dans les données du jeu : {e}\n\n"),
+    };
+    std::fs::write(out.join("mobilier.bin"), mobilier.en_binaire()).unwrap();
 }

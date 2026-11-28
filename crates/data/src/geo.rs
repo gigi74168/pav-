@@ -61,6 +61,28 @@ pub fn dist_polyligne(p: V2, pts: &[V2]) -> f32 {
         .fold(f32::MAX, f32::min)
 }
 
+/// Intersection entre deux segments `[a, b]` et `[c, d]`.
+/// Renvoie `(t_ab, u_cd, point)` avec `t_ab, u_cd` dans `[0, 1]` si les segments se croisent.
+pub fn inter_segments(a: V2, b: V2, c: V2, d: V2) -> Option<(f32, f32, V2)> {
+    let ab = sub(b, a);
+    let cd = sub(d, c);
+    let denom = cross(ab, cd);
+    if denom.abs() < 1e-5 {
+        return None;
+    }
+    let ac = sub(c, a);
+    let t = cross(ac, cd) / denom;
+    let u = cross(ac, ab) / denom;
+    let eps = 1e-4;
+    if (-eps..=1.0 + eps).contains(&t) && (-eps..=1.0 + eps).contains(&u) {
+        let t = t.clamp(0.0, 1.0);
+        let u = u.clamp(0.0, 1.0);
+        Some((t, u, add(a, mul(ab, t))))
+    } else {
+        None
+    }
+}
+
 /// Décale une polyligne de `d` mètres vers sa gauche (d < 0 : vers la droite), jonctions en onglet.
 pub fn decaler(pts: &[V2], d: f32) -> Vec<V2> {
     let n = pts.len();

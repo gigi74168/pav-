@@ -12,7 +12,11 @@ for (const c of cas.length ? cas : ['carte', 'banc:5000']) {
   const page = await navigateur.newPage({ viewport: { width: 1280, height: 720 } });
   const erreurs = [];
   page.on('pageerror', (e) => erreurs.push(e.message));
-  page.on('console', (m) => m.type() === 'error' && erreurs.push(m.text()));
+  page.on('console', (m) => {
+    if (m.type() === 'error' || (m.type() === 'warning' && /webgl|gl_/i.test(m.text()))) {
+      erreurs.push(m.text());
+    }
+  });
   const q = mode === 'banc' ? `?mode=banc&agents=${agents || 5000}` : (agents ? `?${agents}` : '');
   await page.goto(url + q);
   await page.waitForFunction(() => window.__pave && (window.__pave.erreur || window.__pave.stats?.renduMoy !== undefined), null, { timeout: 60000 });

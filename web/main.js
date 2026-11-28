@@ -1,4 +1,4 @@
-// Colle minimale : vérifications, chargement du wasm, boucle d'affichage, entrées, étiquettes.
+// Colle minimale : vérifications, chargement du wasm, boucle d'affichage, entrées, étiquettes et UI.
 // Toute la logique du jeu est en Rust (pkg/pave_game_bg.wasm).
 
 const $ = (id) => document.getElementById(id);
@@ -22,6 +22,14 @@ const formatHeure = (h) => {
   const hh = Math.floor(h);
   const mm = Math.round((h - hh) * 60);
   return `${hh} h ${String(mm).padStart(2, '0')}`;
+};
+
+const formatDist = (m) => (m >= 1000 ? (m / 1000).toFixed(2).replace('.', ',') + ' km' : Math.round(m) + ' m');
+
+const AIDES_OUTIL = {
+  parcours: 'Clique une rue pour ajouter une étape, glisse un jalon ou le ruban pour dévier le cortège (clic droit : retirer).',
+  mobilier: 'Clique un élément (barrière, chantier, benne, terrasse…) pour agir dessus, ou clique une rue pour poser une barrière.',
+  explorer: 'Déplace-toi librement sur la carte ; clique un mobilier urbain pour voir son effet.',
 };
 
 async function demarrer() {
@@ -93,7 +101,10 @@ async function demarrer() {
     const [x, y] = pos(e);
     jeu.pointeur_bouge(e.pointerId, x, y);
   });
-  const fin = (e) => jeu.pointeur_haut(e.pointerId);
+  const fin = (e) => {
+    const [x, y] = pos(e);
+    jeu.pointeur_haut(e.pointerId, x, y);
+  };
   canvas.addEventListener('pointerup', fin);
   canvas.addEventListener('pointercancel', fin);
   canvas.addEventListener('contextmenu', (e) => e.preventDefault());
@@ -121,6 +132,104 @@ async function demarrer() {
     'zoom-av': () => jeu.zoomer(0.7), 'zoom-ar': () => jeu.zoomer(1.4), 'recentrer': () => jeu.recentrer(),
   };
   document.querySelectorAll('[data-action]').forEach((b) => b.addEventListener('click', () => actions[b.dataset.action]()));
+
+  // ---- Outils, calques, éditeur de parcours et mobilier urbain (étape 3)
+  let versionUi = -1;
+  const majUiTactique = () => {
+    if (mode !== 'carte') return;
+    const v = jeu.version_ui();
+    if (v === versionUi) return;
+    versionUi = v;
+
+    const outil = jeu.outil();
+    document.querySelectorAll('[data-outil]').forEach((b) => b.classList.toggle('actif', b.dataset.outil === outil));
+    $('aide-outil').textContent = AIDES_OUTIL[outil] || '';
+
+    const nb = jeu.parcours_nb_etapes();
+    const liste = $('liste-etapes');
+    liste.textContent = '';
+    for (let i = 0; i < nb; i++) {
+      const li = document.createElement('li');
+      const pt = document.createElement('span');
+      pt.className = 'point';
+      pt.style.background = i === 0 ? '#2ea85c' : (i === nb - 1 ? '#d6342e' : '#f2bc2e');
+      const nom = document.createElement('span');
+      nom.className = 'nom';
+      nom.textContent = jeu.parcours_etape_nom(i);
+      const del = document.createElement('button');
+      del.type = 'button';
+      del.className = 'mini';
+      del.textContent = '×';
+      del.title = 'Retirer cette étape';
+      del.addEventListener('click', () => jeu.retirer_etape(i));
+      li.append(pt, nom, del);
+      liste.appendChild(li);
+    }
+    if (nb >= 2 && jeu.parcours_longueur_m() > 0) {
+      $('p-dist').textContent = formatDist(jeu.parcours_longueur_m());
+      const lm = jeu.parcours_largeur_min_m();
+      $('p-larg').textContent = Math.round(lm) + ' m';
+      $('p-larg').style.color = lm <= 12 ? '#b8322a' : '';
+      $('p-pg').textContent = `${jeu.parcours_nb_ponts()} / ${jeu.parcours_nb_goulets()}`;
+      $('p-temps').textContent = '~' + Math.round(jeu.parcours_temps_min()) + ' min';
+    } else {
+      $('p-dist').textContent = nb === 1 ? 'Choisis l\'arrivée' : '–';
+      $('p-larg').textContent = '–';
+      $('p-larg').style.color = '';
+      $('p-pg').textContent = '–';
+      $('p-temps').textContent = '–';
+    }
+    const obs = jeu.parcours_nb_obstacles();
+    $('p-obstacles').hidden = obs === 0;
+    if (obs > 0) $('p-obstacles').textContent = `🚧 ${obs} obstacle${obs > 1 ? 's' : ''} mobilier sur le tracé`;
+    const sens = jeu.parcours_zones_sensibles();
+    $('p-sensibles').hidden = !sens;
+    if (sens) $('p-sensibles').textContent = `⚠ Zone sensible : ${sens}`;
+
+    const sid = jeu.selection_id();
+    $('fiche-mobilier').hidden = sid === 0;
+    if (sid > 0) {
+      $('mob-nom').textContent = jeu.selection_nom();
+      $('mob-rue').textContent = jeu.selection_rue();
+      $('mob-etat').textContent = jeu.selection_etat();
+      $('mob-cout').textContent = `−${jeu.selection_cout_pct()} % chaussée si obstacle`;
+      $('mob-desc').textContent = jeu.selection_description();
+      const dep = jeu.selection_deplacable();
+      $('mob-actions').hidden = !dep && !jeu.selection_personnalise();
+      document.querySelectorAll('[data-mob]').forEach((b) => {
+        if (b.dataset.mob !== 'supprimer') b.hidden = !dep;
+      });
+      $('mob-suppr').hidden = !jeu.selection_personnalise();
+    }
+    $('m-mobilier').textContent = jeu.mobilier_count();
+  };
+
+  document.querySelectorAll('[data-outil]').forEach((b) => b.addEventListener('click', () => {
+    jeu.set_outil(b.dataset.outil);
+    majUiTactique();
+  }));
+  $('calque-reseau').addEventListener('change', (e) => {
+    jeu.set_voir_reseau(e.target.checked);
+    $('legende-reseau').hidden = !e.target.checked;
+  });
+  $('calque-sensibles').addEventListener('change', (e) => jeu.set_voir_sensibles(e.target.checked));
+  $('preset-parcours').addEventListener('change', (e) => {
+    jeu.charger_parcours_preset(e.target.value);
+    majUiTactique();
+  });
+  $('btn-inverser').addEventListener('click', () => { jeu.inverser_parcours(); majUiTactique(); });
+  $('btn-effacer').addEventListener('click', () => { jeu.effacer_parcours(); majUiTactique(); });
+  $('mob-fermer').addEventListener('click', () => { jeu.deselectionner(); majUiTactique(); });
+  document.querySelectorAll('[data-mob]').forEach((b) => b.addEventListener('click', () => {
+    jeu.action_selection(b.dataset.mob);
+    majUiTactique();
+  }));
+  if (params.get('reseau') === '1') {
+    $('calque-reseau').checked = true;
+    $('legende-reseau').hidden = false;
+    jeu.set_voir_reseau(true);
+  }
+  majUiTactique();
 
   // ---- Heure
   const curseur = $('heure');
@@ -179,6 +288,7 @@ async function demarrer() {
     avant = t;
     jeu.frame(dt);
     placerEtiquettes();
+    majUiTactique();
     stats.images++;
     stats.sim += jeu.sim_ms();
     stats.rendu += jeu.rendu_ms();
