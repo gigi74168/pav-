@@ -72,6 +72,7 @@ pub struct Editeur {
     interaction: Interaction,
     pub sale_calque: bool,
     pub sale_mobilier: bool,
+    pub sale_sim: bool,
     pub version_ui: u32,
 }
 
@@ -98,6 +99,7 @@ impl Editeur {
             interaction: Interaction::Aucune,
             sale_calque: true,
             sale_mobilier: true,
+            sale_sim: true,
             version_ui: 1,
         };
         ed.recalculer_effets();
@@ -172,11 +174,20 @@ impl Editeur {
         self.etapes.dedup();
     }
 
+    pub fn malus_aretes(&self) -> &[f32] {
+        &self.malus_aretes
+    }
+
+    pub fn largeur_effective(&self) -> &[f32] {
+        &self.largeur_effective
+    }
+
     fn recalculer_effets(&mut self) {
         let (m, l, o) = mobilier::effets_sur_graphe(&self.graphe, &self.mobilier, &self.catalogue);
         self.malus_aretes = m;
         self.largeur_effective = l;
         self.obstacles_aretes = o;
+        self.sale_sim = true;
     }
 
     fn recalculer_parcours(&mut self) {
@@ -187,6 +198,7 @@ impl Editeur {
             &self.obstacles_aretes,
         );
         self.sale_calque = true;
+        self.sale_sim = true;
         self.version_ui += 1;
     }
 

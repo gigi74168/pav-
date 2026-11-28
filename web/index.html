@@ -71,6 +71,30 @@
       </div>
     </div>
 
+    <div class="bloc-parcours" id="bloc-cortege">
+      <div class="ligne actions-cortege">
+        <button type="button" id="btn-manif-toggle">⏸ Pause</button>
+        <select id="vitesse-sim" aria-label="Vitesse de simulation">
+          <option value="1" selected>×1</option>
+          <option value="2">×2</option>
+          <option value="4">×4</option>
+        </select>
+        <button type="button" id="btn-manif-reset" class="secondaire" title="Rassembler au départ">↺</button>
+      </div>
+      <div class="grille-infos">
+        <div><span>En marche</span><b id="c-marche">–</b></div>
+        <div><span>Ralentis</span><b id="c-ralenti">–</b></div>
+        <div><span>Étirement</span><b id="c-etire">–</b></div>
+        <div><span>Avancée</span><b id="c-avance">–</b></div>
+      </div>
+      <div class="legende discret legende-groupes">
+        <span><i style="background:#d6453a"></i>Syndicats</span>
+        <span><i style="background:#e8b223"></i>Étudiants</span>
+        <span><i style="background:#3a965c"></i>Collectifs</span>
+        <span><i style="background:#34343c"></i>Tête</span>
+      </div>
+    </div>
+
     <section id="fiche-mobilier" class="fiche" hidden>
       <div class="fiche-entete">
         <div>
@@ -116,9 +140,9 @@
     <div class="carte-seul"><span>Immeubles dessinés</span><b id="m-immeubles">–</b></div>
     <div class="carte-seul"><span>Mobilier urbain</span><b id="m-mobilier">–</b></div>
     <div class="carte-seul"><span>Génération de la ville</span><b id="m-generation">–</b></div>
-    <div class="banc-seul"><span>Agents</span><b id="m-agents">–</b></div>
-    <div class="banc-seul"><span>Simulation</span><b id="m-sim">–</b></div>
-    <div class="banc-seul"><span>Tick</span><b id="m-tick">–</b></div>
+    <div><span>Agents</span><b id="m-agents">–</b></div>
+    <div><span>Simulation</span><b id="m-sim">–</b></div>
+    <div><span>Tick</span><b id="m-tick">–</b></div>
     <div class="banc-seul actions">
       <select id="choix-agents" aria-label="Nombre d'agents">
         <option>500</option><option>2000</option><option selected>5000</option>

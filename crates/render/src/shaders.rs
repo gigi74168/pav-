@@ -371,7 +371,7 @@ out vec3 v_monde;
 void main() {
     v_uv = a_coin;
     v_couleur = a_couleur.rgb;
-    v_monde = vec3(a_pos + a_coin * u_rayon, 0.25);
+    v_monde = vec3(a_pos + a_coin * u_rayon, 1.15);
     gl_Position = u_vp * vec4(v_monde, 1.0);
 }"#;
 
