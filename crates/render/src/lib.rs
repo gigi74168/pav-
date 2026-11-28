@@ -7,11 +7,13 @@
 //!
 //! Tout est pré-alloué : aucune allocation par image.
 
+pub mod calque;
 mod camera;
 mod gl;
 mod lumiere;
 mod shaders;
 
+pub use calque::{OptionsCalque, SommetCalque};
 pub use camera::{Camera, Frustum};
 
 /// Bornes de distance de la caméra (min, max), en mètres.

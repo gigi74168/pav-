@@ -7,6 +7,8 @@
 
 pub mod carte;
 pub mod geo;
+pub mod graphe;
+pub mod mobilier;
 
 use serde::Deserialize;
 

@@ -386,3 +386,38 @@ void main() {
     float l = 1.0 - 0.35 * d + 0.12 * (-v_uv.x + v_uv.y);
     o = vec4(brume(v_couleur * l * (u_ambiant.rgb + u_coul_soleil.rgb), v_monde), 1.0);
 }"#;
+
+// ------------------------------------------------------------------ calques tactiques
+
+pub const CALQUE_VS: &str = r#"
+layout(location=0) in vec3 a_pos;
+layout(location=1) in vec4 a_couleur;
+layout(location=2) in float a_u;
+layout(location=3) in float a_anim;
+out vec3 v_monde;
+out vec4 v_couleur;
+out float v_u;
+out float v_anim;
+void main() {
+    v_monde = a_pos;
+    v_couleur = a_couleur;
+    v_u = a_u;
+    v_anim = a_anim;
+    gl_Position = u_vp * vec4(a_pos, 1.0);
+}"#;
+
+pub const CALQUE_FS: &str = r#"
+in vec3 v_monde;
+in vec4 v_couleur;
+in float v_u;
+in float v_anim;
+out vec4 o;
+void main() {
+    vec4 c = v_couleur;
+    if (v_anim > 0.5) {
+        float phase = fract((v_u - u_params.w * 28.0) / 26.0);
+        float bande = smoothstep(0.0, 0.12, phase) * (1.0 - smoothstep(0.32, 0.44, phase));
+        c.rgb = mix(c.rgb, vec3(1.0, 0.96, 0.88), bande * 0.65);
+    }
+    o = vec4(brume(c.rgb, v_monde), c.a);
+}"#;

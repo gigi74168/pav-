@@ -3,7 +3,7 @@
   --papier: #f4efe4;
   --zinc: #2f3a4a;
   --accent: #d6453a;
-  --panneau: rgba(244, 239, 228, 0.93);
+  --panneau: rgba(244, 239, 228, 0.94);
   --taille-texte: 15px;
   color-scheme: light;
 }
@@ -30,46 +30,107 @@ html, body {
   position: fixed; top: 0; left: 0; right: 0; padding: 8px 16px;
   padding-top: max(8px, env(safe-area-inset-top));
   background: var(--zinc); color: var(--papier); font-size: 1rem;
-  display: flex; gap: 12px; align-items: baseline;
+  display: flex; gap: 12px; align-items: baseline; z-index: 10;
 }
 .modes { margin-left: auto; display: flex; gap: 6px; }
 .modes a { color: var(--papier); text-decoration: none; padding: 2px 10px; border-radius: 999px; opacity: .75; }
 .modes a.actif { background: rgba(255,255,255,.16); opacity: 1; }
-.discret { opacity: .7; font-size: .9em; }
-#panneau {
-  position: fixed; right: 12px; bottom: 12px; width: 300px; max-width: calc(100vw - 24px);
-  padding: 10px 12px; border-radius: 12px; background: var(--panneau);
+.discret { opacity: .72; font-size: .88em; }
+#panneau, #panneau-tactique {
+  position: fixed; padding: 10px 12px; border-radius: 12px; background: var(--panneau);
   box-shadow: 0 2px 12px rgba(0,0,0,.18); font-variant-numeric: tabular-nums;
+  z-index: 5;
+}
+#panneau {
+  right: 12px; bottom: 12px; width: 300px; max-width: calc(100vw - 24px);
   margin-bottom: env(safe-area-inset-bottom);
 }
+#panneau-tactique {
+  left: 12px; top: calc(50px + env(safe-area-inset-top)); width: 315px;
+  max-width: calc(100vw - 24px); max-height: calc(100vh - 76px); overflow-y: auto;
+}
+#panneau-tactique summary { font-weight: 700; cursor: pointer; margin-bottom: 6px; }
+.outils { display: flex; gap: 4px; margin: 6px 0; }
+.outils button {
+  flex: 1; padding: 5px 6px; min-height: 32px; font-size: .88rem;
+  background: #e6dfd0; color: var(--encre); border-color: rgba(47,58,74,.3);
+}
+.outils button.actif { background: var(--zinc); color: var(--papier); border-color: var(--zinc); }
+.calques { gap: 10px; font-size: .86rem; margin: 8px 0 4px; }
+.legende { display: flex; flex-wrap: wrap; gap: 8px; font-size: .76rem; margin-bottom: 8px; }
+.legende span { display: inline-flex; align-items: center; gap: 4px; }
+.legende i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; }
+.bloc-parcours { border-top: 1px solid rgba(47,58,74,.16); padding-top: 8px; margin-top: 6px; }
+#preset-parcours { width: 100%; font-size: .88rem; min-height: 32px; padding: 4px 8px; }
+.etapes { list-style: none; margin: 6px 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.etapes li {
+  display: flex; align-items: center; gap: 6px; font-size: .84rem;
+  background: rgba(255,255,255,.65); padding: 3px 6px; border-radius: 6px;
+}
+.etapes .point { width: 10px; height: 10px; border-radius: 50%; flex: 0 0 auto; }
+.etapes .nom { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.grille-infos {
+  display: grid; grid-template-columns: 1fr 1fr; gap: 4px 10px;
+  font-size: .84rem; margin: 6px 0; padding: 6px 8px; border-radius: 8px;
+  background: rgba(47,58,74,.07);
+}
+.grille-infos div { display: flex; justify-content: space-between; gap: 6px; }
+.alerte-sensible, .alerte-info {
+  font-size: .8rem; padding: 5px 8px; border-radius: 6px; margin: 5px 0;
+}
+.alerte-sensible { background: rgba(168, 32, 42, .14); color: #7a151c; font-weight: 600; }
+.alerte-info { background: rgba(218, 124, 28, .15); color: #7a4208; }
+.actions-parcours { margin: 6px 0 0; }
+.actions-parcours button { flex: 1; min-height: 32px; padding: 4px 8px; font-size: .86rem; }
+.fiche {
+  margin-top: 10px; padding: 8px 10px; border-radius: 8px;
+  background: #fff; border: 1px solid rgba(47,58,74,.25);
+}
+.fiche-entete { display: flex; justify-content: space-between; align-items: flex-start; gap: 6px; }
+.fiche-meta { display: flex; align-items: center; gap: 8px; margin: 4px 0; }
+.puce {
+  font-size: .76rem; font-weight: 600; padding: 2px 7px; border-radius: 999px;
+  background: rgba(47,58,74,.12);
+}
+.fiche p { margin: 4px 0 8px; font-size: .82rem; }
+.fiche button { flex: 1; min-height: 30px; padding: 4px 6px; font-size: .82rem; }
 .ligne { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
 #heure { flex: 1; min-width: 120px; accent-color: var(--zinc); }
-.case { font-size: .9em; }
+.case { font-size: .9em; display: inline-flex; align-items: center; gap: 4px; cursor: pointer; }
 .boutons button { flex: 1; min-width: 36px; padding: 6px 0; font-size: 1.05rem; }
 #mesures div { display: flex; justify-content: space-between; gap: 16px; }
 #mesures summary { cursor: pointer; }
 #mesures .actions { margin-top: 6px; }
-.aide { margin: 6px 0 0; font-size: .78rem; }
+.aide { margin: 4px 0 0; font-size: .78rem; }
 button, select {
   font: inherit; padding: 6px 10px; border-radius: 6px; min-height: 36px;
   border: 1px solid var(--zinc); background: #fff; color: var(--encre);
 }
 button { background: var(--zinc); color: var(--papier); cursor: pointer; }
+button.secondaire { background: #e8e1d3; color: var(--encre); border-color: rgba(47,58,74,.35); }
+button.danger { background: #b8322a; border-color: #b8322a; color: #fff; }
+button.mini {
+  flex: 0 0 auto; min-height: 22px; min-width: 22px; padding: 0 5px;
+  font-size: .85rem; line-height: 1; background: transparent; color: var(--encre);
+  border: none; opacity: .65;
+}
+button.mini:hover { opacity: 1; background: rgba(0,0,0,.08); }
 button:focus-visible, select:focus-visible, input:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 body.banc .carte-seul, body:not(.banc) .banc-seul { display: none !important; }
 body.banc #bloc-heure { display: none; }
 #chargement {
   position: fixed; inset: 0; display: grid; place-items: center;
-  font-size: 1.3rem; background: #e9e3d4;
+  font-size: 1.3rem; background: #e9e3d4; z-index: 20;
 }
 #erreur, #erreur-js {
-  position: fixed; inset: 0; display: grid; place-content: center; padding: 24px;
-  text-align: center; background: var(--papier);
+  position: fixed; inset: 0; display: grid; place-items: center; padding: 24px;
+  text-align: center; background: var(--papier); z-index: 20;
 }
 #erreur h1 { font-size: 1.4rem; margin: 0 0 12px; }
 #erreur p { max-width: 34em; margin: 0 auto; }
-@media (max-width: 600px) {
+@media (max-width: 720px) {
   #panneau { left: 12px; right: 12px; width: auto; }
+  #panneau-tactique { left: 12px; right: 12px; width: auto; max-height: 44vh; }
   .aide { display: none; }
   .modes a { padding: 2px 6px; }
 }

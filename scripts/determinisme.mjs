@@ -25,3 +25,12 @@ if (ville !== villeAttendue) {
   process.exit(1);
 }
 console.log('OK : ville wasm et natif identiques au bit près.');
+
+const grapheAttendu = readFileSync(new URL('./golden-graphe.txt', import.meta.url), 'utf8').trim();
+const graphe = mod.empreinte_graphe_mobilier();
+console.log(`empreinte graphe/mobilier wasm : ${graphe}  (référence native : ${grapheAttendu})`);
+if (graphe !== grapheAttendu) {
+  console.error('ÉCHEC : le graphe ou le mobilier wasm diffère du natif !');
+  process.exit(1);
+}
+console.log('OK : graphe et mobilier wasm et natif identiques au bit près.');

@@ -1,13 +1,18 @@
 //! # pave-game
 //!
-//! Point d'entrée WebAssembly. Étape 2 : exploration du mini-Paris haussmannien (caméra libre,
-//! cycle jour/soir, étiquettes des lieux) et banc d'essai de la foule (`?mode=banc`).
+//! Point d'entrée WebAssembly. Étape 3 : carte mini-Paris, graphe des rues (largeurs, ponts,
+//! goulets, zones sensibles), mobilier urbain interactif, éditeur de parcours (souris + tactile)
+//! et banc d'essai de la foule (`?mode=banc`).
 //! La boucle `requestAnimationFrame` et les événements sont côté JS (colle minimale).
 
 mod controle;
+mod editeur;
 
 use controle::Controle;
+use editeur::{Editeur, Outil};
 use pave_data::carte::Carte;
+use pave_data::graphe::Graphe;
+use pave_data::mobilier::CatalogueMobilier;
 use pave_render::{Camera, Lumiere, Renderer, rgba};
 use pave_sim::{DT, TICK_HZ, World, WorldParams};
 use pave_ville::{SommetSol, Ville};
@@ -15,7 +20,9 @@ use wasm_bindgen::prelude::*;
 use web_sys::HtmlCanvasElement;
 
 /// Carte compilée au build depuis `data/carte.ron`.
-static CARTE: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/carte.bin"));
+pub(crate) static CARTE: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/carte.bin"));
+/// Catalogue du mobilier urbain compilé au build depuis `data/mobilier.ron`.
+pub(crate) static MOBILIER: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/mobilier.bin"));
 
 /// Couleurs des groupes de la scène de test (syndicats, étudiants, collectifs, cortège de tête).
 const COULEURS: [u32; 4] = [
@@ -40,6 +47,8 @@ pub struct Game {
     camera: Camera,
     controle: Controle,
     bornes: ([f32; 2], [f32; 2]),
+    carte: Option<Carte>,
+    editeur: Option<Editeur>,
     banc: Option<World>,
     etiquettes: Vec<Etiquette>,
     /// x, y (pixels CSS), opacité — lu directement par le JS dans la mémoire wasm.
@@ -112,7 +121,7 @@ impl Game {
         let banc_mode = mode == "banc";
         let mut renderer = Renderer::new(&canvas, if banc_mode { agents as usize } else { 1 })?;
         let t0 = maintenant(&perf);
-        let (camera, bornes, banc, etiquettes, immeubles) = if banc_mode {
+        let (camera, bornes, carte, editeur, banc, etiquettes, immeubles) = if banc_mode {
             let params = WorldParams {
                 seed: graine as u64,
                 agents,
@@ -123,12 +132,19 @@ impl Game {
             let bornes = ([0.0, 0.0], [params.width, params.height]);
             let mut cam = Camera::vue_d_ensemble(bornes.0, bornes.1, renderer.aspect());
             cam.inclinaison = 0.0;
-            (cam, bornes, Some(w), Vec::new(), 0)
+            (cam, bornes, None, None, Some(w), Vec::new(), 0)
         } else {
             let carte =
                 Carte::depuis_binaire(CARTE).map_err(|e| JsValue::from_str(&e.to_string()))?;
+            let catalogue = CatalogueMobilier::depuis_binaire(MOBILIER)
+                .map_err(|e| JsValue::from_str(&e.to_string()))?;
             let ville = Ville::generer(&carte);
             renderer.charger_ville(&ville)?;
+            let mut ed = Editeur::new(&carte, catalogue);
+            let mob = ed.construire_mobilier();
+            renderer.maj_mobilier(&mob);
+            let cal = ed.construire_calque();
+            renderer.maj_calque(&cal);
             let etiquettes = ville
                 .etiquettes
                 .iter()
@@ -141,7 +157,15 @@ impl Game {
                 .collect();
             let bornes = (ville.min, ville.max);
             let cam = Camera::vue_d_ensemble(bornes.0, bornes.1, renderer.aspect());
-            (cam, bornes, None, etiquettes, ville.immeubles.len() as u32)
+            (
+                cam,
+                bornes,
+                Some(carte),
+                Some(ed),
+                None,
+                etiquettes,
+                ville.immeubles.len() as u32,
+            )
         };
         let generation_ms = maintenant(&perf) - t0;
         let n_etiq = etiquettes.len();
@@ -150,6 +174,8 @@ impl Game {
             camera,
             controle: Controle::new(),
             bornes,
+            carte,
+            editeur,
             banc,
             etiquettes,
             ecran_etiquettes: vec![0.0; n_etiq * 3],
@@ -176,6 +202,16 @@ impl Game {
             self.heure += dt as f32 / 20.0; // une heure de jeu toutes les 20 s
             if self.heure > 23.0 {
                 self.heure = 7.0;
+            }
+        }
+        if let Some(ed) = &mut self.editeur {
+            if ed.sale_mobilier {
+                let m = ed.construire_mobilier();
+                self.renderer.maj_mobilier(&m);
+            }
+            if ed.sale_calque {
+                let c = ed.construire_calque();
+                self.renderer.maj_calque(&c);
             }
         }
         let t0 = maintenant(&self.perf);
@@ -244,13 +280,31 @@ impl Game {
     // ------------------------------------------------------------ entrées
 
     pub fn pointeur_bas(&mut self, id: i32, x: f32, y: f32, bouton: i32) {
-        self.controle.bas(&self.camera, id, x, y, bouton);
+        let capture = self
+            .editeur
+            .as_mut()
+            .is_some_and(|ed| ed.pointeur_bas(&self.camera, self.controle.ecran, id, x, y, bouton));
+        if !capture {
+            self.controle.bas(&self.camera, id, x, y, bouton);
+        }
     }
     pub fn pointeur_bouge(&mut self, id: i32, x: f32, y: f32) {
-        self.controle.bouge(&mut self.camera, id, x, y);
+        let capture = self
+            .editeur
+            .as_mut()
+            .is_some_and(|ed| ed.pointeur_bouge(&self.camera, self.controle.ecran, id, x, y));
+        if !capture {
+            self.controle.bouge(&mut self.camera, id, x, y);
+        }
     }
-    pub fn pointeur_haut(&mut self, id: i32) {
-        self.controle.haut(&self.camera, id);
+    pub fn pointeur_haut(&mut self, id: i32, x: f32, y: f32) {
+        let capture = self
+            .editeur
+            .as_mut()
+            .is_some_and(|ed| ed.pointeur_haut(&self.camera, self.controle.ecran, id, x, y));
+        if !capture {
+            self.controle.haut(&self.camera, id);
+        }
     }
     pub fn molette(&mut self, dy: f32, x: f32, y: f32) {
         self.controle.molette(&mut self.camera, dy, x, y);
@@ -279,6 +333,175 @@ impl Game {
         self.camera = Camera::vue_d_ensemble(self.bornes.0, self.bornes.1, self.renderer.aspect());
         if self.banc.is_some() {
             self.camera.inclinaison = 0.0;
+        }
+    }
+
+    // ------------------------------------------------------------ éditeur & mobilier (étape 3)
+
+    pub fn set_outil(&mut self, outil: &str) {
+        if let Some(ed) = &mut self.editeur {
+            ed.set_outil(Outil::depuis_str(outil));
+        }
+    }
+    pub fn outil(&self) -> String {
+        self.editeur
+            .as_ref()
+            .map_or("explorer", |ed| ed.outil.nom())
+            .to_string()
+    }
+    pub fn set_voir_reseau(&mut self, v: bool) {
+        if let Some(ed) = &mut self.editeur {
+            ed.set_voir_reseau(v);
+        }
+    }
+    pub fn set_voir_sensibles(&mut self, v: bool) {
+        if let Some(ed) = &mut self.editeur {
+            ed.set_voir_sensibles(v);
+        }
+    }
+    pub fn charger_parcours_preset(&mut self, id: &str) {
+        if let (Some(c), Some(ed)) = (&self.carte, &mut self.editeur) {
+            ed.charger_preset(c, id);
+        }
+    }
+    pub fn inverser_parcours(&mut self) {
+        if let Some(ed) = &mut self.editeur {
+            ed.inverser_parcours();
+        }
+    }
+    pub fn effacer_parcours(&mut self) {
+        if let Some(ed) = &mut self.editeur {
+            ed.effacer_parcours();
+        }
+    }
+    pub fn retirer_etape(&mut self, idx: u32) {
+        if let Some(ed) = &mut self.editeur {
+            ed.retirer_etape(idx as usize);
+        }
+    }
+    pub fn version_ui(&self) -> u32 {
+        self.editeur.as_ref().map_or(0, |ed| ed.version_ui)
+    }
+    pub fn parcours_nb_etapes(&self) -> u32 {
+        self.editeur.as_ref().map_or(0, |ed| ed.etapes.len() as u32)
+    }
+    pub fn parcours_etape_nom(&self, idx: u32) -> String {
+        self.editeur
+            .as_ref()
+            .map_or_else(String::new, |ed| ed.nom_etape(idx as usize))
+    }
+    pub fn parcours_longueur_m(&self) -> f32 {
+        self.editeur
+            .as_ref()
+            .map_or(0.0, |ed| ed.parcours.longueur_m)
+    }
+    pub fn parcours_largeur_min_m(&self) -> f32 {
+        self.editeur
+            .as_ref()
+            .map_or(0.0, |ed| ed.parcours.largeur_min_m)
+    }
+    pub fn parcours_nb_ponts(&self) -> u32 {
+        self.editeur.as_ref().map_or(0, |ed| ed.parcours.nb_ponts)
+    }
+    pub fn parcours_nb_goulets(&self) -> u32 {
+        self.editeur.as_ref().map_or(0, |ed| ed.parcours.nb_goulets)
+    }
+    pub fn parcours_nb_obstacles(&self) -> u32 {
+        self.editeur
+            .as_ref()
+            .map_or(0, |ed| ed.parcours.nb_obstacles)
+    }
+    pub fn parcours_temps_min(&self) -> f32 {
+        self.editeur
+            .as_ref()
+            .map_or(0.0, |ed| ed.parcours.temps_estime_min)
+    }
+    pub fn parcours_zones_sensibles(&self) -> String {
+        self.editeur
+            .as_ref()
+            .map_or_else(String::new, |ed| ed.parcours.zones_sensibles.join(", "))
+    }
+    pub fn parcours_valide(&self) -> bool {
+        self.editeur.as_ref().is_some_and(|ed| ed.parcours.valide)
+    }
+    pub fn mobilier_count(&self) -> u32 {
+        self.editeur
+            .as_ref()
+            .map_or(0, |ed| ed.mobilier.len() as u32)
+    }
+    pub fn selection_id(&self) -> u32 {
+        self.editeur
+            .as_ref()
+            .and_then(|ed| ed.selection)
+            .unwrap_or(0)
+    }
+    pub fn selection_nom(&self) -> String {
+        let Some(ed) = &self.editeur else {
+            return String::new();
+        };
+        let Some(el) = ed.element_selectionne() else {
+            return String::new();
+        };
+        ed.catalogue.modele(el.genre).nom.clone()
+    }
+    pub fn selection_description(&self) -> String {
+        let Some(ed) = &self.editeur else {
+            return String::new();
+        };
+        let Some(el) = ed.element_selectionne() else {
+            return String::new();
+        };
+        ed.catalogue.modele(el.genre).description.clone()
+    }
+    pub fn selection_rue(&self) -> String {
+        let Some(ed) = &self.editeur else {
+            return String::new();
+        };
+        let Some(el) = ed.element_selectionne() else {
+            return String::new();
+        };
+        ed.graphe
+            .aretes
+            .get(el.arete as usize)
+            .map_or_else(String::new, |a| a.nom.clone())
+    }
+    pub fn selection_etat(&self) -> String {
+        let Some(ed) = &self.editeur else {
+            return String::new();
+        };
+        ed.element_selectionne()
+            .map_or("", |el| el.etat.libelle())
+            .to_string()
+    }
+    pub fn selection_deplacable(&self) -> bool {
+        let Some(ed) = &self.editeur else {
+            return false;
+        };
+        ed.element_selectionne()
+            .is_some_and(|el| ed.catalogue.modele(el.genre).deplacable)
+    }
+    pub fn selection_personnalise(&self) -> bool {
+        self.editeur
+            .as_ref()
+            .and_then(|ed| ed.element_selectionne())
+            .is_some_and(|el| el.personnalise)
+    }
+    pub fn selection_cout_pct(&self) -> u32 {
+        let Some(ed) = &self.editeur else {
+            return 0;
+        };
+        ed.element_selectionne().map_or(0, |el| {
+            (ed.catalogue.modele(el.genre).cout_passage * 100.0) as u32
+        })
+    }
+    pub fn action_selection(&mut self, action: &str) {
+        if let Some(ed) = &mut self.editeur {
+            ed.action_selection(action);
+        }
+    }
+    pub fn deselectionner(&mut self) {
+        if let Some(ed) = &mut self.editeur {
+            ed.deselectionner();
         }
     }
 
@@ -391,6 +614,16 @@ pub fn empreinte_ville() -> String {
     format!("{:016x}", empreinte_de(&Ville::generer(&carte)))
 }
 
+/// Empreinte du graphe des rues et du mobilier généré (vérifié natif = wasm).
+#[wasm_bindgen]
+pub fn empreinte_graphe_mobilier() -> String {
+    let carte = Carte::depuis_binaire(CARTE).expect("carte compilée");
+    let graphe = Graphe::depuis_carte(&carte);
+    let mob = pave_ville::mobilier::generer(&carte, &graphe);
+    let h = graphe.empreinte() ^ pave_ville::mobilier::empreinte(&mob).rotate_left(17);
+    format!("{h:016x}")
+}
+
 /// Empreinte FNV-1a des immeubles et arbres d'une ville.
 pub fn empreinte_de(v: &Ville) -> u64 {
     let mut h = pave_sim::hash::Fnv64::default();
@@ -414,6 +647,8 @@ mod tests {
     fn la_carte_embarquee_se_decode() {
         let c = Carte::depuis_binaire(CARTE).unwrap();
         assert!(c.lieu("republique").is_some());
+        let cat = CatalogueMobilier::depuis_binaire(MOBILIER).unwrap();
+        assert_eq!(cat.types.len(), 6);
     }
 
     /// Empreinte de référence de la ville : identique en natif et dans le wasm (vérifié en CI).
@@ -423,6 +658,15 @@ mod tests {
         assert_eq!(
             format!("{:016x}", empreinte_de(&v)),
             include_str!("../../../scripts/golden-ville.txt").trim()
+        );
+    }
+
+    /// Empreinte de référence du graphe et du mobilier : identique en natif et dans le wasm.
+    #[test]
+    fn graphe_mobilier_deterministe() {
+        assert_eq!(
+            empreinte_graphe_mobilier(),
+            include_str!("../../../scripts/golden-graphe.txt").trim()
         );
     }
 }

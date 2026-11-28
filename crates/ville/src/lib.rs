@@ -11,11 +11,13 @@
 mod batiments;
 mod maillage;
 mod masque;
+pub mod mobilier;
 mod monuments;
 mod sol;
 
 pub use maillage::{Maillage, SommetMaillage};
 pub use masque::Masque;
+pub use mobilier::{ElementMobilier, EtatMobilier};
 
 use pave_data::carte::Carte;
 use pave_data::geo::V2;

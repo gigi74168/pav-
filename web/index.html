@@ -24,6 +24,76 @@
   </nav>
 </header>
 
+<aside id="panneau-tactique" class="carte-seul">
+  <details open>
+    <summary>Parcours &amp; terrain</summary>
+    <div class="outils" role="group" aria-label="Outil">
+      <button type="button" data-outil="parcours" class="actif" title="Cliquer pour ajouter, glisser les jalons ou le tracé">Parcours</button>
+      <button type="button" data-outil="mobilier" title="Cliquer un mobilier ou poser une barrière sur une rue">Mobilier</button>
+      <button type="button" data-outil="explorer" title="Se déplacer librement sur la carte">Explorer</button>
+    </div>
+    <p id="aide-outil" class="aide discret">Clique une rue pour ajouter une étape, glisse un jalon ou le ruban pour dévier le cortège (clic droit : retirer).</p>
+
+    <div class="ligne calques">
+      <label class="case"><input id="calque-reseau" type="checkbox"> Réseau (ponts &amp; goulets)</label>
+      <label class="case"><input id="calque-sensibles" type="checkbox" checked> Zones sensibles</label>
+    </div>
+    <div id="legende-reseau" class="legende discret" hidden>
+      <span><i style="background:#30a472"></i>Avenue</span>
+      <span><i style="background:#dab63a"></i>Rue</span>
+      <span><i style="background:#e88024"></i>Goulet</span>
+      <span><i style="background:#20a8e0"></i>Pont</span>
+      <span><i style="background:#de3a2c"></i>Obstacle</span>
+    </div>
+
+    <div class="bloc-parcours">
+      <div class="ligne">
+        <select id="preset-parcours" aria-label="Parcours types">
+          <option value="rep_bas_nat">République → Bastille → Nation</option>
+          <option value="bas_concorde">Bastille → Châtelet → Concorde</option>
+          <option value="montpar_italie">Montparnasse → Denfert → Italie</option>
+          <option value="concorde_etoile">Concorde → Arc de Triomphe</option>
+          <option value="rive_gauche">Assemblée → St-Germain → Bastille</option>
+        </select>
+      </div>
+      <ol id="liste-etapes" class="etapes"></ol>
+      <div id="infos-parcours" class="grille-infos">
+        <div><span>Distance</span><b id="p-dist">–</b></div>
+        <div><span>Largeur min</span><b id="p-larg">–</b></div>
+        <div><span>Ponts / Goulets</span><b id="p-pg">–</b></div>
+        <div><span>Durée (5 000 p.)</span><b id="p-temps">–</b></div>
+      </div>
+      <div id="p-obstacles" class="alerte-info" hidden></div>
+      <div id="p-sensibles" class="alerte-sensible" hidden></div>
+      <div class="ligne actions-parcours">
+        <button type="button" id="btn-inverser">Inverser</button>
+        <button type="button" id="btn-effacer" class="secondaire">Effacer</button>
+      </div>
+    </div>
+
+    <section id="fiche-mobilier" class="fiche" hidden>
+      <div class="fiche-entete">
+        <div>
+          <strong id="mob-nom"></strong>
+          <div id="mob-rue" class="discret"></div>
+        </div>
+        <button type="button" id="mob-fermer" class="mini" title="Fermer">×</button>
+      </div>
+      <div class="fiche-meta">
+        <span id="mob-etat" class="puce"></span>
+        <span id="mob-cout" class="discret"></span>
+      </div>
+      <p id="mob-desc" class="discret"></p>
+      <div id="mob-actions" class="ligne">
+        <button type="button" data-mob="deployer">Déployer</button>
+        <button type="button" data-mob="degager" class="secondaire">Dégager</button>
+        <button type="button" data-mob="remettre" class="secondaire">En place</button>
+        <button type="button" data-mob="supprimer" class="danger" id="mob-suppr" hidden>Retirer</button>
+      </div>
+    </section>
+  </details>
+</aside>
+
 <aside id="panneau">
   <div class="ligne" id="bloc-heure">
     <label for="heure">Heure <b id="heure-texte">16 h 00</b></label>
@@ -44,6 +114,7 @@
     <div><span>Rendu (CPU)</span><b id="m-rendu">–</b></div>
     <div><span>Appels de dessin</span><b id="m-appels">–</b></div>
     <div class="carte-seul"><span>Immeubles dessinés</span><b id="m-immeubles">–</b></div>
+    <div class="carte-seul"><span>Mobilier urbain</span><b id="m-mobilier">–</b></div>
     <div class="carte-seul"><span>Génération de la ville</span><b id="m-generation">–</b></div>
     <div class="banc-seul"><span>Agents</span><b id="m-agents">–</b></div>
     <div class="banc-seul"><span>Simulation</span><b id="m-sim">–</b></div>

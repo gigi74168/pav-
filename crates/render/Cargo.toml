@@ -8,6 +8,7 @@ repository.workspace = true
 rust-version.workspace = true
 
 [dependencies]
+pave-data.workspace = true
 pave-ville.workspace = true
 glam.workspace = true
 wasm-bindgen.workspace = true
@@ -16,3 +17,6 @@ web-sys = { workspace = true, features = [
     "HtmlCanvasElement", "WebGl2RenderingContext", "WebGlProgram", "WebGlShader",
     "WebGlBuffer", "WebGlVertexArrayObject", "WebGlUniformLocation",
 ] }
+
+[dev-dependencies]
+pave-data = { workspace = true, features = ["source"] }
