@@ -298,15 +298,15 @@ impl Renderer {
         let gabarits = [
             (
                 tampon(&gl, Gl::ARRAY_BUFFER, octets(&gv), Gl::STATIC_DRAW)?,
-                tampon(&gl, Gl::ARRAY_BUFFER, octets(&gi), Gl::STATIC_DRAW)?,
+                tampon(&gl, Gl::ELEMENT_ARRAY_BUFFER, octets(&gi), Gl::STATIC_DRAW)?,
             ),
             (
                 tampon(&gl, Gl::ARRAY_BUFFER, octets(&lv), Gl::STATIC_DRAW)?,
-                tampon(&gl, Gl::ARRAY_BUFFER, octets(&li), Gl::STATIC_DRAW)?,
+                tampon(&gl, Gl::ELEMENT_ARRAY_BUFFER, octets(&li), Gl::STATIC_DRAW)?,
             ),
             (
                 tampon(&gl, Gl::ARRAY_BUFFER, octets(&av), Gl::STATIC_DRAW)?,
-                tampon(&gl, Gl::ARRAY_BUFFER, octets(&ai), Gl::STATIC_DRAW)?,
+                tampon(&gl, Gl::ELEMENT_ARRAY_BUFFER, octets(&ai), Gl::STATIC_DRAW)?,
             ),
         ];
 
@@ -413,7 +413,7 @@ impl Renderer {
         // Immeubles
         let instances = tampon(&gl, Gl::ARRAY_BUFFER, octets(&v.immeubles), Gl::STATIC_DRAW)?;
         let mut vaos = Vec::with_capacity(3);
-        for g in [0usize, 1, 0] {
+        for g in [0usize, 1, 1] {
             let vao = vao_gabarit(g, &[(0, 4, Gl::BYTE, false, 0)], 4)?;
             gl.bind_buffer(Gl::ARRAY_BUFFER, Some(&instances));
             attributs(&gl, ATTR_IMMEUBLE, TAILLE_IMMEUBLE, 0, 1);
@@ -445,10 +445,16 @@ impl Renderer {
             ombre,
             instances,
         });
-        // Monuments
+        // Monuments (détacher le VAO précédent avant de lier ELEMENT_ARRAY_BUFFER)
+        gl.bind_vertex_array(None);
         let m = &v.monuments;
         let sommets = tampon(&gl, Gl::ARRAY_BUFFER, octets(&m.sommets), Gl::STATIC_DRAW)?;
-        let indices = tampon(&gl, Gl::ARRAY_BUFFER, octets(&m.indices), Gl::STATIC_DRAW)?;
+        let indices = tampon(
+            &gl,
+            Gl::ELEMENT_ARRAY_BUFFER,
+            octets(&m.indices),
+            Gl::STATIC_DRAW,
+        )?;
         let mut vaos = Vec::with_capacity(2);
         for _ in 0..2 {
             let vao = gl
