@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Pavé</title>
+<meta name="description" content="Pavé — jeu de stratégie de manifestation dans un Paris stylisé.">
+<meta name="theme-color" content="#2f3a4a">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icone.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icone-192.png">
+<link rel="stylesheet" href="style.css">
+<link rel="modulepreload" href="pkg/pave_game.js">
+</head>
+<body>
+<canvas id="scene" aria-label="Vue de la manifestation"></canvas>
+
+<header id="barre">
+  <strong>Pavé</strong> <span id="version" class="discret"></span>
+  <span class="discret">· étape 1 : banc d'essai</span>
+</header>
+
+<aside id="mesures" aria-live="off">
+  <div><span>Images/s</span><b id="m-fps">–</b></div>
+  <div><span>Agents</span><b id="m-agents">–</b></div>
+  <div><span>Simulation</span><b id="m-sim">–</b></div>
+  <div><span>Rendu (CPU)</span><b id="m-rendu">–</b></div>
+  <div><span>Tick</span><b id="m-tick">–</b></div>
+  <div class="actions">
+    <label>Agents
+      <select id="choix-agents">
+        <option>500</option><option>2000</option><option selected>5000</option>
+        <option>10000</option><option>20000</option>
+      </select>
+    </label>
+    <button id="bouton-pause" type="button">Pause</button>
+  </div>
+</aside>
+
+<div id="chargement" role="status">Chargement du pavé…</div>
+<div id="erreur" role="alert" hidden>
+  <h1>Oups, Pavé ne peut pas démarrer</h1>
+  <p id="erreur-texte"></p>
+</div>
+
+<noscript><div id="erreur-js">Pavé a besoin de JavaScript pour fonctionner.</div></noscript>
+<script type="module" src="main.js"></script>
+</body>
+</html>

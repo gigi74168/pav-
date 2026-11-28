@@ -1,0 +1,10 @@
+// Durées de partie proposées dans le menu.
+// minutes_reelles : temps réel pour le joueur ; heure_debut/heure_fin : horloge de la manif dans le jeu.
+(
+    durees: [
+        (id: "rapide",  nom: "Partie rapide",  minutes_reelles: 5,  heure_debut: "14:00", heure_fin: "18:00"),
+        (id: "normale", nom: "Partie normale", minutes_reelles: 15, heure_debut: "13:00", heure_fin: "19:00"),
+        (id: "longue",  nom: "Partie longue",  minutes_reelles: 25, heure_debut: "12:00", heure_fin: "20:00"),
+    ],
+    defaut: "normale",
+)

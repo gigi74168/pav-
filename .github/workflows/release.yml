@@ -1,0 +1,89 @@
+name: Release
+
+# Publie les lanceurs (jeu embarqué) pour Windows, macOS et Linux.
+# Sur un tag vX.Y.Z : release GitHub. À la main (workflow_dispatch) : simples artefacts.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+env:
+  CARGO_TERM_COLOR: always
+  RUST_VERSION: "1.97.0"
+  WASM_BINDGEN_VERSION: "0.2.130"
+  BINARYEN_VERSION: "version_125"
+
+jobs:
+  web:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - run: rustup toolchain install $RUST_VERSION --profile minimal --target wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@v2
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: wasm-bindgen@${{ env.WASM_BINDGEN_VERSION }}
+      - run: |
+          curl -sSL "https://github.com/WebAssembly/binaryen/releases/download/$BINARYEN_VERSION/binaryen-$BINARYEN_VERSION-x86_64-linux.tar.gz" | tar xz -C "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/binaryen-$BINARYEN_VERSION/bin" >> "$GITHUB_PATH"
+          pip install brotli
+      - run: ./scripts/build-web.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist
+          path: dist
+
+  lanceur:
+    needs: web
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, cible: x86_64-unknown-linux-gnu, nom: linux-x86_64 }
+          - { os: windows-latest, cible: x86_64-pc-windows-msvc, nom: windows-x86_64 }
+          - { os: macos-latest, cible: aarch64-apple-darwin, nom: macos-arm64 }
+          - { os: macos-latest, cible: x86_64-apple-darwin, nom: macos-x86_64 }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v5
+      - run: rustup toolchain install ${{ env.RUST_VERSION }} --profile minimal --target ${{ matrix.cible }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist
+      - name: Compilation du lanceur
+        shell: bash
+        run: PAVE_DIST="$PWD/dist" cargo build --release -p pave --target ${{ matrix.cible }}
+      - name: Paquet
+        shell: bash
+        run: |
+          mkdir -p paquet
+          ext=""; [[ "${{ matrix.os }}" == windows-* ]] && ext=".exe"
+          cp "target/${{ matrix.cible }}/release/pave$ext" paquet/
+          cp README.md LICENSE-MIT LICENSE-APACHE paquet/
+          cd paquet
+          if [[ "${{ matrix.os }}" == windows-* ]]; then
+            7z a "../pave-${{ matrix.nom }}.zip" . > /dev/null
+          else
+            tar czf "../pave-${{ matrix.nom }}.tar.gz" .
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pave-${{ matrix.nom }}
+          path: pave-${{ matrix.nom }}.*
+
+  publication:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: lanceur
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: pave-*
+          merge-multiple: true
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: pave-*
+          generate_release_notes: true

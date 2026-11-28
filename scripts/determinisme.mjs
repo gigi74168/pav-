@@ -1,0 +1,18 @@
+// Vérifie que le wasm livré (dist/) produit exactement la même empreinte que le natif.
+// usage : node scripts/determinisme.mjs [dist]
+import { readFileSync } from 'node:fs';
+import { pathToFileURL } from 'node:url';
+import { resolve } from 'node:path';
+
+const dist = resolve(process.argv[2] || 'dist');
+const mod = await import(pathToFileURL(resolve(dist, 'pkg/pave_game.js')));
+await mod.default({ module_or_path: readFileSync(resolve(dist, 'pkg/pave_game_bg.wasm')) });
+
+const attendu = readFileSync(new URL('./golden.txt', import.meta.url), 'utf8').trim();
+const obtenu = mod.sonde_determinisme(12345, 1000, 200);
+console.log(`empreinte wasm : ${obtenu}  (référence native : ${attendu})`);
+if (obtenu !== attendu) {
+  console.error('ÉCHEC : la simulation wasm diverge du natif !');
+  process.exit(1);
+}
+console.log('OK : wasm et natif identiques au bit près.');

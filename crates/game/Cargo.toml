@@ -1,0 +1,17 @@
+[package]
+name = "pave-game"
+description = "Pavé : colle du jeu, boucle principale et interface (compilé en WebAssembly)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+pave-sim.workspace = true
+pave-render.workspace = true
+wasm-bindgen.workspace = true
+web-sys = { workspace = true, features = ["HtmlCanvasElement", "Window", "Performance"] }

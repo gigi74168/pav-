@@ -1,0 +1,17 @@
+[package]
+name = "pave"
+description = "Lanceur de Pavé : sert le jeu en local et ouvre le navigateur"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+keywords = ["jeu", "game", "wasm", "simulation"]
+categories = ["games"]
+
+[[bin]]
+name = "pave"
+path = "src/main.rs"
+
+[dependencies]
+open.workspace = true
