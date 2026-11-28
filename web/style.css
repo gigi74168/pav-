@@ -3,7 +3,7 @@
   --papier: #f4efe4;
   --zinc: #2f3a4a;
   --accent: #d6453a;
-  --panneau: rgba(244, 239, 228, 0.92);
+  --panneau: rgba(244, 239, 228, 0.93);
   --taille-texte: 15px;
   color-scheme: light;
 }
@@ -11,41 +11,65 @@
 [hidden] { display: none !important; }
 html, body {
   margin: 0; height: 100%; overflow: hidden;
-  background: #ede6d4; color: var(--encre);
+  background: #d8d6d0; color: var(--encre);
   font: var(--taille-texte)/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   -webkit-tap-highlight-color: transparent;
 }
-#scene { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+#scene { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; outline: none; }
+#etiquettes { position: fixed; inset: 0; pointer-events: none; overflow: hidden; }
+.etiquette {
+  position: absolute; left: 0; top: 0; white-space: nowrap; will-change: transform;
+  padding: 2px 8px; border-radius: 999px; font-size: .82rem; font-weight: 600;
+  background: rgba(244, 239, 228, .88); color: var(--encre);
+  box-shadow: 0 1px 4px rgba(0,0,0,.25);
+}
+.etiquette.majeure { font-size: .9rem; }
+.etiquette.sensible { background: rgba(120, 22, 28, .88); color: #fff; }
+.etiquette.sensible::before { content: "⚠ "; }
 #barre {
   position: fixed; top: 0; left: 0; right: 0; padding: 8px 16px;
   padding-top: max(8px, env(safe-area-inset-top));
   background: var(--zinc); color: var(--papier); font-size: 1rem;
+  display: flex; gap: 12px; align-items: baseline;
 }
+.modes { margin-left: auto; display: flex; gap: 6px; }
+.modes a { color: var(--papier); text-decoration: none; padding: 2px 10px; border-radius: 999px; opacity: .75; }
+.modes a.actif { background: rgba(255,255,255,.16); opacity: 1; }
 .discret { opacity: .7; font-size: .9em; }
-#mesures {
-  position: fixed; right: 12px; bottom: 12px; min-width: 190px;
-  padding: 10px 12px; border-radius: 10px; background: var(--panneau);
-  box-shadow: 0 2px 10px rgba(0,0,0,.15); font-variant-numeric: tabular-nums;
+#panneau {
+  position: fixed; right: 12px; bottom: 12px; width: 300px; max-width: calc(100vw - 24px);
+  padding: 10px 12px; border-radius: 12px; background: var(--panneau);
+  box-shadow: 0 2px 12px rgba(0,0,0,.18); font-variant-numeric: tabular-nums;
   margin-bottom: env(safe-area-inset-bottom);
 }
+.ligne { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
+#heure { flex: 1; min-width: 120px; accent-color: var(--zinc); }
+.case { font-size: .9em; }
+.boutons button { flex: 1; min-width: 36px; padding: 6px 0; font-size: 1.05rem; }
 #mesures div { display: flex; justify-content: space-between; gap: 16px; }
-#mesures .actions { margin-top: 8px; align-items: center; }
+#mesures summary { cursor: pointer; }
+#mesures .actions { margin-top: 6px; }
+.aide { margin: 6px 0 0; font-size: .78rem; }
 button, select {
   font: inherit; padding: 6px 10px; border-radius: 6px; min-height: 36px;
   border: 1px solid var(--zinc); background: #fff; color: var(--encre);
 }
 button { background: var(--zinc); color: var(--papier); cursor: pointer; }
-button:focus-visible, select:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+button:focus-visible, select:focus-visible, input:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+body.banc .carte-seul, body:not(.banc) .banc-seul { display: none !important; }
+body.banc #bloc-heure { display: none; }
 #chargement {
   position: fixed; inset: 0; display: grid; place-items: center;
-  font-size: 1.3rem; background: #ede6d4;
+  font-size: 1.3rem; background: #e9e3d4;
 }
 #erreur, #erreur-js {
   position: fixed; inset: 0; display: grid; place-content: center; padding: 24px;
-  text-align: center; background: var(--papier); max-width: none;
+  text-align: center; background: var(--papier);
 }
 #erreur h1 { font-size: 1.4rem; margin: 0 0 12px; }
 #erreur p { max-width: 34em; margin: 0 auto; }
 @media (max-width: 600px) {
-  #mesures { left: 12px; right: 12px; min-width: 0; }
+  #panneau { left: 12px; right: 12px; width: auto; }
+  .aide { display: none; }
+  .modes a { padding: 2px 6px; }
 }

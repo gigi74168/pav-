@@ -1,10 +1,14 @@
-use js_sys::{Object, Reflect, Uint32Array};
+use glam::Vec3;
+use js_sys::{Float32Array, Object, Reflect, Uint8Array};
+use pave_ville::{Arbre, Immeuble, SommetMaillage, SommetSol, Tuile, Ville};
 use wasm_bindgen::{JsCast, JsValue};
 use web_sys::{
     HtmlCanvasElement, WebGl2RenderingContext as Gl, WebGlBuffer, WebGlProgram,
     WebGlUniformLocation, WebGlVertexArrayObject,
 };
 
+use crate::camera::{Camera, Frustum};
+use crate::lumiere::Lumiere;
 use crate::shaders::*;
 
 /// Erreurs de rendu, avec un message en français prêt à afficher.
@@ -36,29 +40,32 @@ impl From<ErreurRendu> for JsValue {
     }
 }
 
-/// Un lot d'instances : programme, VAO, tampon GPU et copie CPU pré-allouée.
-struct Lot {
-    prog: WebGlProgram,
-    vao: WebGlVertexArrayObject,
-    buf: WebGlBuffer,
-    u_vue: Option<WebGlUniformLocation>,
-    /// Données d'instances (u32 : flottants en bits + couleurs empaquetées).
-    data: Vec<u32>,
-    mots_par_instance: usize,
-    count: usize,
+/// Statistiques de la dernière image.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Stats {
+    pub appels: u32,
+    pub immeubles_proches: u32,
+    pub immeubles_lointains: u32,
+    pub tuiles_visibles: u32,
 }
 
-pub struct Renderer {
-    gl: Gl,
-    agents: Lot,
-    rects: Lot,
-    u_rayon: Option<WebGlUniformLocation>,
-    width: u32,
-    height: u32,
-    fond: [f32; 3],
+/// Vue en octets d'une tranche de structures `#[repr(C)]` sans pointeurs.
+fn octets<T: Copy>(s: &[T]) -> &[u8] {
+    // SAFETY : T est Copy et #[repr(C)] (types du crate pave-ville), lecture seule.
+    unsafe { std::slice::from_raw_parts(s.as_ptr() as *const u8, std::mem::size_of_val(s)) }
 }
 
-fn compile(gl: &Gl, vs: &str, fs: &str) -> Result<WebGlProgram, ErreurRendu> {
+fn tampon(gl: &Gl, cible: u32, donnees: &[u8], usage: u32) -> Result<WebGlBuffer, ErreurRendu> {
+    let b = gl.create_buffer().ok_or(ErreurRendu::Ressource("tampon"))?;
+    gl.bind_buffer(cible, Some(&b));
+    // SAFETY : la vue sur la mémoire wasm est utilisée immédiatement, sans allocation entre deux.
+    unsafe { gl.buffer_data_with_array_buffer_view(cible, &Uint8Array::view(donnees), usage) };
+    Ok(b)
+}
+
+fn programme(gl: &Gl, vs: &str, fs: &str, defines: &str) -> Result<WebGlProgram, ErreurRendu> {
+    let src_vs = format!("{ENTETE}{defines}{vs}");
+    let src_fs = format!("{ENTETE}{defines}{COMMUN_FS}{fs}");
     let shader = |kind, src: &str| -> Result<_, ErreurRendu> {
         let s = gl
             .create_shader(kind)
@@ -79,8 +86,8 @@ fn compile(gl: &Gl, vs: &str, fs: &str) -> Result<WebGlProgram, ErreurRendu> {
     let p = gl
         .create_program()
         .ok_or(ErreurRendu::Ressource("programme"))?;
-    gl.attach_shader(&p, &shader(Gl::VERTEX_SHADER, vs)?);
-    gl.attach_shader(&p, &shader(Gl::FRAGMENT_SHADER, fs)?);
+    gl.attach_shader(&p, &shader(Gl::VERTEX_SHADER, &src_vs)?);
+    gl.attach_shader(&p, &shader(Gl::FRAGMENT_SHADER, &src_fs)?);
     gl.link_program(&p);
     if !gl
         .get_program_parameter(&p, Gl::LINK_STATUS)
@@ -91,76 +98,164 @@ fn compile(gl: &Gl, vs: &str, fs: &str) -> Result<WebGlProgram, ErreurRendu> {
             gl.get_program_info_log(&p).unwrap_or_default(),
         ));
     }
+    let bloc = gl.get_uniform_block_index(&p, "Scene");
+    if bloc != Gl::INVALID_INDEX {
+        gl.uniform_block_binding(&p, bloc, 0);
+    }
     Ok(p)
 }
 
-/// Attribut d'instance : (location, nombre de composantes, type GL, normalisé, décalage en octets).
+/// (location, composantes, type, normalisé, décalage)
 type Attr = (u32, i32, u32, bool, i32);
 
-fn lot(
-    gl: &Gl,
-    quad: &WebGlBuffer,
-    vs: &str,
-    fs: &str,
-    attrs: &[Attr],
-    mots_par_instance: usize,
-    capacite: usize,
-) -> Result<Lot, ErreurRendu> {
-    let prog = compile(gl, vs, fs)?;
-    let vao = gl
-        .create_vertex_array()
-        .ok_or(ErreurRendu::Ressource("VAO"))?;
-    gl.bind_vertex_array(Some(&vao));
-    gl.bind_buffer(Gl::ARRAY_BUFFER, Some(quad));
-    gl.enable_vertex_attrib_array(0);
-    gl.vertex_attrib_pointer_with_i32(0, 2, Gl::FLOAT, false, 0, 0);
-    let buf = gl.create_buffer().ok_or(ErreurRendu::Ressource("tampon"))?;
-    gl.bind_buffer(Gl::ARRAY_BUFFER, Some(&buf));
-    let stride = (mots_par_instance * 4) as i32;
-    gl.buffer_data_with_i32(Gl::ARRAY_BUFFER, stride * capacite as i32, Gl::DYNAMIC_DRAW);
+fn attributs(gl: &Gl, attrs: &[Attr], stride: i32, base: i32, diviseur: u32) {
     for &(loc, n, ty, norm, off) in attrs {
         gl.enable_vertex_attrib_array(loc);
-        gl.vertex_attrib_pointer_with_i32(loc, n, ty, norm, stride, off);
-        gl.vertex_attrib_divisor(loc, 1);
+        gl.vertex_attrib_pointer_with_i32(loc, n, ty, norm, stride, base + off);
+        gl.vertex_attrib_divisor(loc, diviseur);
     }
-    gl.bind_vertex_array(None);
-    let u_vue = gl.get_uniform_location(&prog, "u_vue");
-    Ok(Lot {
-        prog,
-        vao,
-        buf,
-        u_vue,
-        data: vec![0; capacite * mots_par_instance],
-        mots_par_instance,
-        count: 0,
-    })
 }
 
-impl Lot {
-    fn upload(&self, gl: &Gl) {
-        if self.count == 0 {
-            return;
+const ATTR_IMMEUBLE: &[Attr] = &[
+    (1, 4, Gl::FLOAT, false, 0),
+    (2, 3, Gl::FLOAT, false, 16),
+    (3, 4, Gl::UNSIGNED_BYTE, false, 28),
+];
+const TAILLE_IMMEUBLE: i32 = std::mem::size_of::<Immeuble>() as i32;
+const ATTR_ARBRE: &[Attr] = &[
+    (1, 3, Gl::FLOAT, false, 0),
+    (2, 4, Gl::UNSIGNED_BYTE, true, 12),
+];
+const TAILLE_ARBRE: i32 = std::mem::size_of::<Arbre>() as i32;
+
+/// Gabarit d'immeuble : 9 faces (4 murs, 2 brisis, terrasson, 2 pignons de toit).
+/// Sommet = (sx, sy, niveau, face) en i8.
+fn gabarit_immeuble() -> (Vec<i8>, Vec<u16>) {
+    let faces: [[(i8, i8, i8); 4]; 9] = [
+        [(-1, -1, 0), (1, -1, 0), (1, -1, 1), (-1, -1, 1)],
+        [(1, 1, 0), (-1, 1, 0), (-1, 1, 1), (1, 1, 1)],
+        [(-1, 1, 0), (-1, -1, 0), (-1, -1, 1), (-1, 1, 1)],
+        [(1, -1, 0), (1, 1, 0), (1, 1, 1), (1, -1, 1)],
+        [(-1, -1, 1), (1, -1, 1), (1, -1, 2), (-1, -1, 2)],
+        [(1, 1, 1), (-1, 1, 1), (-1, 1, 2), (1, 1, 2)],
+        [(-1, -1, 2), (1, -1, 2), (1, 1, 2), (-1, 1, 2)],
+        [(-1, 1, 1), (-1, -1, 1), (-1, -1, 2), (-1, 1, 2)],
+        [(1, -1, 1), (1, 1, 1), (1, 1, 2), (1, -1, 2)],
+    ];
+    let mut v = Vec::with_capacity(36 * 4);
+    let mut idx = Vec::with_capacity(54);
+    for (f, q) in faces.iter().enumerate() {
+        let b = (f * 4) as u16;
+        for &(x, y, z) in q {
+            v.extend_from_slice(&[x, y, z, f as i8]);
         }
-        gl.bind_buffer(Gl::ARRAY_BUFFER, Some(&self.buf));
-        let len = self.count * self.mots_par_instance;
-        // SAFETY : la vue sur la mémoire wasm est utilisée immédiatement, sans allocation
-        // entre sa création et l'appel (la mémoire ne peut donc pas être déplacée).
-        unsafe {
-            let view = Uint32Array::view(&self.data[..len]);
-            gl.buffer_sub_data_with_i32_and_array_buffer_view(Gl::ARRAY_BUFFER, 0, &view);
+        idx.extend_from_slice(&[b, b + 1, b + 2, b, b + 2, b + 3]);
+    }
+    (v, idx)
+}
+
+/// Gabarit lointain : boîte à 8 sommets (murs + toit).
+fn gabarit_lointain() -> (Vec<i8>, Vec<u16>) {
+    let mut v = Vec::with_capacity(32);
+    for z in [0i8, 2] {
+        for (x, y) in [(-1i8, -1i8), (1, -1), (1, 1), (-1, 1)] {
+            v.extend_from_slice(&[x, y, z, 0]);
         }
     }
+    // bas : 0..4, haut : 4..8 (ordre trigonométrique vu de dessus)
+    let idx = vec![
+        0, 1, 5, 0, 5, 4, 1, 2, 6, 1, 6, 5, 2, 3, 7, 2, 7, 6, 3, 0, 4, 3, 4, 7, 4, 5, 6, 4, 6, 7,
+    ];
+    (v, idx)
+}
+
+/// Houppier d'arbre : octaèdre étiré à 8 côtés.
+fn gabarit_arbre() -> (Vec<f32>, Vec<u16>) {
+    let mut v = Vec::with_capacity(30);
+    for k in 0..8 {
+        let a = k as f32 * core::f32::consts::TAU / 8.0;
+        v.extend_from_slice(&[a.cos(), a.sin(), 0.0]);
+    }
+    v.extend_from_slice(&[0.0, 0.0, 1.0, 0.0, 0.0, -1.0]);
+    let mut idx = Vec::with_capacity(48);
+    for k in 0..8u16 {
+        let n = (k + 1) % 8;
+        idx.extend_from_slice(&[k, n, 8, n, k, 9]);
+    }
+    (v, idx)
+}
+
+struct Immeubles {
+    proche: WebGlVertexArrayObject,
+    loin: WebGlVertexArrayObject,
+    ombre: WebGlVertexArrayObject,
+    instances: WebGlBuffer,
+}
+
+struct Arbres {
+    vao: WebGlVertexArrayObject,
+    ombre: WebGlVertexArrayObject,
+    instances: WebGlBuffer,
+}
+
+struct Maillage {
+    vao: WebGlVertexArrayObject,
+    ombre: WebGlVertexArrayObject,
+    n: i32,
+}
+
+struct Agents {
+    vao: WebGlVertexArrayObject,
+    tampon: WebGlBuffer,
+    data: Vec<u32>,
+    count: usize,
+}
+
+struct Programmes {
+    sol: WebGlProgram,
+    imm: WebGlProgram,
+    imm_loin: WebGlProgram,
+    ombre_imm: WebGlProgram,
+    arbre: WebGlProgram,
+    ombre_arbre: WebGlProgram,
+    maillage: WebGlProgram,
+    ombre_maillage: WebGlProgram,
+    agent: WebGlProgram,
+}
+
+/// Distance au-delà de laquelle une tuile est dessinée en version simplifiée (m).
+const DISTANCE_LOD: f32 = 1_900.0;
+
+pub struct Renderer {
+    gl: Gl,
+    p: Programmes,
+    ubo: WebGlBuffer,
+    scene: [f32; 44],
+    sol: Option<(WebGlVertexArrayObject, i32)>,
+    immeubles: Option<Immeubles>,
+    arbres: Option<Arbres>,
+    maillage: Option<Maillage>,
+    agents: Agents,
+    u_rayon: Option<WebGlUniformLocation>,
+    tuiles: Vec<Tuile>,
+    /// Plages visibles (début, fin, lointain) — pré-allouées.
+    plages_imm: Vec<(u32, u32, bool)>,
+    plages_arbres: Vec<(u32, u32)>,
+    gabarits: [(WebGlBuffer, WebGlBuffer); 3],
+    largeur: u32,
+    hauteur: u32,
+    pub stats: Stats,
 }
 
 impl Renderer {
-    /// Crée le moteur de rendu sur un `<canvas>`. `max_agents` dimensionne les tampons.
+    /// Crée le moteur de rendu. `max_agents` dimensionne le tampon d'agents.
     pub fn new(canvas: &HtmlCanvasElement, max_agents: usize) -> Result<Self, ErreurRendu> {
         let opts = Object::new();
         for (k, v) in [
             ("alpha", false),
-            ("antialias", false),
-            ("depth", false),
-            ("stencil", false),
+            ("antialias", true),
+            ("depth", true),
+            ("stencil", true),
             ("premultipliedAlpha", false),
             ("preserveDrawingBuffer", false),
         ] {
@@ -173,86 +268,218 @@ impl Renderer {
             .and_then(|c| c.dyn_into().ok())
             .ok_or(ErreurRendu::PasDeWebGl2)?;
 
-        let quad = gl.create_buffer().ok_or(ErreurRendu::Ressource("quad"))?;
-        gl.bind_buffer(Gl::ARRAY_BUFFER, Some(&quad));
-        let coins: [f32; 8] = [-1.0, -1.0, 1.0, -1.0, -1.0, 1.0, 1.0, 1.0];
-        // SAFETY : vue utilisée immédiatement (voir `Lot::upload`).
-        unsafe {
-            gl.buffer_data_with_array_buffer_view(
-                Gl::ARRAY_BUFFER,
-                &js_sys::Float32Array::view(&coins),
-                Gl::STATIC_DRAW,
-            );
-        }
+        let p = Programmes {
+            sol: programme(&gl, SOL_VS, SOL_FS, "")?,
+            imm: programme(&gl, &format!("{GABARIT}{IMMEUBLE_VS}"), IMMEUBLE_FS, "")?,
+            imm_loin: programme(
+                &gl,
+                &format!("{GABARIT}{IMMEUBLE_LOIN_VS}"),
+                IMMEUBLE_LOIN_FS,
+                "",
+            )?,
+            ombre_imm: programme(&gl, &format!("{GABARIT}{OMBRE_IMMEUBLE_VS}"), OMBRE_FS, "")?,
+            arbre: programme(&gl, ARBRE_VS, ARBRE_FS, "")?,
+            ombre_arbre: programme(&gl, ARBRE_VS, OMBRE_FS, "#define OMBRE 1\n")?,
+            maillage: programme(&gl, MAILLAGE_VS, MAILLAGE_FS, "")?,
+            ombre_maillage: programme(&gl, MAILLAGE_VS, OMBRE_FS, "#define OMBRE 1\n")?,
+            agent: programme(&gl, AGENT_VS, AGENT_FS, "")?,
+        };
 
-        let agents = lot(
+        let ubo = gl
+            .create_buffer()
+            .ok_or(ErreurRendu::Ressource("uniformes"))?;
+        gl.bind_buffer(Gl::UNIFORM_BUFFER, Some(&ubo));
+        gl.buffer_data_with_i32(Gl::UNIFORM_BUFFER, 44 * 4, Gl::DYNAMIC_DRAW);
+        gl.bind_buffer_base(Gl::UNIFORM_BUFFER, 0, Some(&ubo));
+
+        let (gv, gi) = gabarit_immeuble();
+        let (lv, li) = gabarit_lointain();
+        let (av, ai) = gabarit_arbre();
+        let gabarits = [
+            (
+                tampon(&gl, Gl::ARRAY_BUFFER, octets(&gv), Gl::STATIC_DRAW)?,
+                tampon(&gl, Gl::ARRAY_BUFFER, octets(&gi), Gl::STATIC_DRAW)?,
+            ),
+            (
+                tampon(&gl, Gl::ARRAY_BUFFER, octets(&lv), Gl::STATIC_DRAW)?,
+                tampon(&gl, Gl::ARRAY_BUFFER, octets(&li), Gl::STATIC_DRAW)?,
+            ),
+            (
+                tampon(&gl, Gl::ARRAY_BUFFER, octets(&av), Gl::STATIC_DRAW)?,
+                tampon(&gl, Gl::ARRAY_BUFFER, octets(&ai), Gl::STATIC_DRAW)?,
+            ),
+        ];
+
+        // Agents : quad + tampon d'instances (x, y, couleur).
+        let quad: [f32; 8] = [-1.0, -1.0, 1.0, -1.0, -1.0, 1.0, 1.0, 1.0];
+        let quad = tampon(&gl, Gl::ARRAY_BUFFER, octets(&quad), Gl::STATIC_DRAW)?;
+        let vao = gl
+            .create_vertex_array()
+            .ok_or(ErreurRendu::Ressource("VAO"))?;
+        gl.bind_vertex_array(Some(&vao));
+        gl.bind_buffer(Gl::ARRAY_BUFFER, Some(&quad));
+        attributs(&gl, &[(0, 2, Gl::FLOAT, false, 0)], 0, 0, 0);
+        let cap = max_agents.max(1);
+        let tampon_agents = gl.create_buffer().ok_or(ErreurRendu::Ressource("agents"))?;
+        gl.bind_buffer(Gl::ARRAY_BUFFER, Some(&tampon_agents));
+        gl.buffer_data_with_i32(Gl::ARRAY_BUFFER, (cap * 12) as i32, Gl::DYNAMIC_DRAW);
+        attributs(
             &gl,
-            &quad,
-            AGENT_VS,
-            AGENT_FS,
             &[
                 (1, 2, Gl::FLOAT, false, 0),
                 (2, 4, Gl::UNSIGNED_BYTE, true, 8),
             ],
-            3,
-            max_agents.max(1),
-        )?;
-        let rects = lot(
-            &gl,
-            &quad,
-            RECT_VS,
-            RECT_FS,
-            &[
-                (1, 4, Gl::FLOAT, false, 0),
-                (2, 4, Gl::UNSIGNED_BYTE, true, 16),
-            ],
-            5,
-            1024,
-        )?;
-        let u_rayon = gl.get_uniform_location(&agents.prog, "u_rayon");
+            12,
+            0,
+            1,
+        );
+        gl.bind_vertex_array(None);
+        let u_rayon = gl.get_uniform_location(&p.agent, "u_rayon");
+
         Ok(Renderer {
             gl,
-            agents,
-            rects,
+            p,
+            ubo,
+            scene: [0.0; 44],
+            sol: None,
+            immeubles: None,
+            arbres: None,
+            maillage: None,
+            agents: Agents {
+                vao,
+                tampon: tampon_agents,
+                data: vec![0; cap * 3],
+                count: 0,
+            },
             u_rayon,
-            width: canvas.width(),
-            height: canvas.height(),
-            fond: [0.93, 0.90, 0.83],
+            tuiles: Vec::new(),
+            plages_imm: Vec::with_capacity(512),
+            plages_arbres: Vec::with_capacity(512),
+            gabarits,
+            largeur: canvas.width(),
+            hauteur: canvas.height(),
+            stats: Stats::default(),
         })
     }
 
-    pub fn resize(&mut self, width: u32, height: u32) {
-        self.width = width.max(1);
-        self.height = height.max(1);
+    pub fn resize(&mut self, largeur: u32, hauteur: u32) {
+        self.largeur = largeur.max(1);
+        self.hauteur = hauteur.max(1);
     }
 
     pub fn aspect(&self) -> f32 {
-        self.width as f32 / self.height as f32
+        self.largeur as f32 / self.hauteur as f32
     }
 
-    pub fn set_fond(&mut self, r: f32, g: f32, b: f32) {
-        self.fond = [r, g, b];
+    /// Envoie le sol (triangles colorés) au GPU.
+    pub fn charger_sol(&mut self, sol: &[SommetSol]) -> Result<(), ErreurRendu> {
+        let gl = &self.gl;
+        let vao = gl
+            .create_vertex_array()
+            .ok_or(ErreurRendu::Ressource("VAO"))?;
+        gl.bind_vertex_array(Some(&vao));
+        tampon(gl, Gl::ARRAY_BUFFER, octets(sol), Gl::STATIC_DRAW)?;
+        attributs(
+            gl,
+            &[
+                (0, 2, Gl::FLOAT, false, 0),
+                (1, 4, Gl::UNSIGNED_BYTE, true, 8),
+                (2, 1, Gl::UNSIGNED_BYTE, false, 12),
+            ],
+            16,
+            0,
+            0,
+        );
+        gl.bind_vertex_array(None);
+        self.sol = Some((vao, sol.len() as i32));
+        Ok(())
     }
 
-    /// Vide la liste des rectangles statiques.
-    pub fn clear_rects(&mut self) {
-        self.rects.count = 0;
-    }
-
-    /// Ajoute un rectangle (coin haut-gauche `x, y`, taille `w × h`, en mètres).
-    pub fn push_rect(&mut self, x: f32, y: f32, w: f32, h: f32, couleur: u32) {
-        let cap = self.rects.data.len() / 5;
-        if self.rects.count >= cap {
-            return;
+    /// Envoie toute la ville au GPU (une fois, au chargement).
+    pub fn charger_ville(&mut self, v: &Ville) -> Result<(), ErreurRendu> {
+        self.charger_sol(&v.sol)?;
+        let gl = self.gl.clone();
+        let vao_gabarit =
+            |g: usize, attr: &[Attr], stride: i32| -> Result<WebGlVertexArrayObject, ErreurRendu> {
+                let vao = gl
+                    .create_vertex_array()
+                    .ok_or(ErreurRendu::Ressource("VAO"))?;
+                gl.bind_vertex_array(Some(&vao));
+                gl.bind_buffer(Gl::ARRAY_BUFFER, Some(&self.gabarits[g].0));
+                attributs(&gl, attr, stride, 0, 0);
+                gl.bind_buffer(Gl::ELEMENT_ARRAY_BUFFER, Some(&self.gabarits[g].1));
+                Ok(vao)
+            };
+        // Immeubles
+        let instances = tampon(&gl, Gl::ARRAY_BUFFER, octets(&v.immeubles), Gl::STATIC_DRAW)?;
+        let mut vaos = Vec::with_capacity(3);
+        for g in [0usize, 1, 0] {
+            let vao = vao_gabarit(g, &[(0, 4, Gl::BYTE, false, 0)], 4)?;
+            gl.bind_buffer(Gl::ARRAY_BUFFER, Some(&instances));
+            attributs(&gl, ATTR_IMMEUBLE, TAILLE_IMMEUBLE, 0, 1);
+            vaos.push(vao);
         }
-        let o = self.rects.count * 5;
-        let d = &mut self.rects.data[o..o + 5];
-        d[0] = x.to_bits();
-        d[1] = y.to_bits();
-        d[2] = w.to_bits();
-        d[3] = h.to_bits();
-        d[4] = couleur;
-        self.rects.count += 1;
+        let (ombre, loin, proche) = (
+            vaos.pop().unwrap(),
+            vaos.pop().unwrap(),
+            vaos.pop().unwrap(),
+        );
+        self.immeubles = Some(Immeubles {
+            proche,
+            loin,
+            ombre,
+            instances,
+        });
+        // Arbres
+        let instances = tampon(&gl, Gl::ARRAY_BUFFER, octets(&v.arbres), Gl::STATIC_DRAW)?;
+        let mut vaos = Vec::with_capacity(2);
+        for _ in 0..2 {
+            let vao = vao_gabarit(2, &[(0, 3, Gl::FLOAT, false, 0)], 12)?;
+            gl.bind_buffer(Gl::ARRAY_BUFFER, Some(&instances));
+            attributs(&gl, ATTR_ARBRE, TAILLE_ARBRE, 0, 1);
+            vaos.push(vao);
+        }
+        let (ombre, vao) = (vaos.pop().unwrap(), vaos.pop().unwrap());
+        self.arbres = Some(Arbres {
+            vao,
+            ombre,
+            instances,
+        });
+        // Monuments
+        let m = &v.monuments;
+        let sommets = tampon(&gl, Gl::ARRAY_BUFFER, octets(&m.sommets), Gl::STATIC_DRAW)?;
+        let indices = tampon(&gl, Gl::ARRAY_BUFFER, octets(&m.indices), Gl::STATIC_DRAW)?;
+        let mut vaos = Vec::with_capacity(2);
+        for _ in 0..2 {
+            let vao = gl
+                .create_vertex_array()
+                .ok_or(ErreurRendu::Ressource("VAO"))?;
+            gl.bind_vertex_array(Some(&vao));
+            gl.bind_buffer(Gl::ARRAY_BUFFER, Some(&sommets));
+            let t = std::mem::size_of::<SommetMaillage>() as i32;
+            attributs(
+                &gl,
+                &[
+                    (0, 3, Gl::FLOAT, false, 0),
+                    (1, 4, Gl::BYTE, true, 12),
+                    (2, 4, Gl::UNSIGNED_BYTE, true, 16),
+                ],
+                t,
+                0,
+                0,
+            );
+            gl.bind_buffer(Gl::ELEMENT_ARRAY_BUFFER, Some(&indices));
+            vaos.push(vao);
+        }
+        let (ombre, vao) = (vaos.pop().unwrap(), vaos.pop().unwrap());
+        self.maillage = Some(Maillage {
+            vao,
+            ombre,
+            n: m.indices.len() as i32,
+        });
+        gl.bind_vertex_array(None);
+        self.tuiles = v.tuiles.clone();
+        Ok(())
     }
 
     /// Remplit les instances d'agents, sans allocation. `f(i)` renvoie (x, y, couleur).
@@ -269,27 +496,237 @@ impl Renderer {
         self.agents.count = n;
     }
 
-    /// Dessine une image complète.
-    pub fn draw(&self, vue: [f32; 4], rayon_agent: f32) {
-        let gl = &self.gl;
-        gl.viewport(0, 0, self.width as i32, self.height as i32);
-        let [r, g, b] = self.fond;
-        gl.clear_color(r, g, b, 1.0);
-        gl.clear(Gl::COLOR_BUFFER_BIT);
+    fn remplir_scene(&mut self, cam: &Camera, l: &Lumiere, temps: f32) -> (glam::Mat4, Vec3) {
+        let vp = cam.vue_projection(self.aspect());
+        let oeil = cam.oeil();
+        let s = &mut self.scene;
+        s[..16].copy_from_slice(&vp.to_cols_array());
+        let mut k = 16;
+        let mut pousser = |v: [f32; 4]| {
+            s[k..k + 4].copy_from_slice(&v);
+            k += 4;
+        };
+        pousser([oeil.x, oeil.y, oeil.z, cam.distance]);
+        pousser([l.soleil[0], l.soleil[1], l.soleil[2], 0.0]);
+        pousser([
+            l.couleur_soleil[0],
+            l.couleur_soleil[1],
+            l.couleur_soleil[2],
+            0.0,
+        ]);
+        pousser([l.ambiant[0], l.ambiant[1], l.ambiant[2], 0.0]);
+        pousser([l.brume[0], l.brume[1], l.brume[2], 0.0]);
+        pousser([l.ombre[0], l.ombre[1], l.ombre[2], 0.0]);
+        pousser([
+            cam.distance * 1.6 + 400.0,
+            cam.distance * 4.5 + 1800.0,
+            l.nuit,
+            temps,
+        ]);
+        (vp, oeil)
+    }
 
-        for (lot, est_agent) in [(&self.rects, false), (&self.agents, true)] {
-            if lot.count == 0 {
+    /// Dessine une image complète.
+    pub fn draw(&mut self, cam: &Camera, lum: &Lumiere, temps: f32, rayon_agent: f32) {
+        let (vp, oeil) = self.remplir_scene(cam, lum, temps);
+        let gl = &self.gl;
+        let mut stats = Stats::default();
+        gl.bind_buffer(Gl::UNIFORM_BUFFER, Some(&self.ubo));
+        // SAFETY : vue utilisée immédiatement (voir `tampon`).
+        unsafe {
+            gl.buffer_sub_data_with_i32_and_array_buffer_view(
+                Gl::UNIFORM_BUFFER,
+                0,
+                &Float32Array::view(&self.scene),
+            );
+        }
+
+        gl.viewport(0, 0, self.largeur as i32, self.hauteur as i32);
+        let b = lum.brume;
+        gl.clear_color(b[0], b[1], b[2], 1.0);
+        gl.clear_depth(1.0);
+        gl.clear_stencil(0);
+        gl.depth_mask(true);
+        gl.clear(Gl::COLOR_BUFFER_BIT | Gl::DEPTH_BUFFER_BIT | Gl::STENCIL_BUFFER_BIT);
+        gl.disable(Gl::DEPTH_TEST);
+        gl.disable(Gl::CULL_FACE);
+
+        // 1. Sol
+        if let Some((vao, n)) = &self.sol {
+            gl.use_program(Some(&self.p.sol));
+            gl.bind_vertex_array(Some(vao));
+            gl.draw_arrays(Gl::TRIANGLES, 0, *n);
+            stats.appels += 1;
+        }
+
+        // Tuiles visibles (avec une marge pour les ombres qui débordent).
+        let frustum = Frustum::depuis(&vp);
+        self.plages_imm.clear();
+        self.plages_arbres.clear();
+        for t in &self.tuiles {
+            let min = Vec3::new(t.min[0] - 90.0, t.min[1] - 90.0, 0.0);
+            let max = Vec3::new(t.max[0] + 90.0, t.max[1] + 90.0, t.hauteur_max);
+            if !frustum.boite_visible(min, max) {
                 continue;
             }
-            gl.use_program(Some(&lot.prog));
-            gl.uniform4f(lot.u_vue.as_ref(), vue[0], vue[1], vue[2], vue[3]);
-            if est_agent {
-                gl.uniform1f(self.u_rayon.as_ref(), rayon_agent);
+            stats.tuiles_visibles += 1;
+            let c = Vec3::new(
+                (t.min[0] + t.max[0]) * 0.5,
+                (t.min[1] + t.max[1]) * 0.5,
+                0.0,
+            );
+            let loin = c.distance(oeil) > DISTANCE_LOD;
+            if t.immeubles.1 > t.immeubles.0 {
+                match self.plages_imm.last_mut() {
+                    Some(p) if p.1 == t.immeubles.0 && p.2 == loin => p.1 = t.immeubles.1,
+                    _ => self.plages_imm.push((t.immeubles.0, t.immeubles.1, loin)),
+                }
             }
-            gl.bind_vertex_array(Some(&lot.vao));
-            lot.upload(gl);
-            gl.draw_arrays_instanced(Gl::TRIANGLE_STRIP, 0, 4, lot.count as i32);
+            if t.arbres.1 > t.arbres.0 {
+                match self.plages_arbres.last_mut() {
+                    Some(p) if p.1 == t.arbres.0 => p.1 = t.arbres.1,
+                    _ => self.plages_arbres.push(t.arbres),
+                }
+            }
+        }
+
+        // 2. Ombres portées (pochoir : chaque pixel n'est assombri qu'une fois).
+        if lum.nuit < 0.97 {
+            gl.enable(Gl::STENCIL_TEST);
+            gl.stencil_func(Gl::EQUAL, 0, 0xff);
+            gl.stencil_op(Gl::KEEP, Gl::KEEP, Gl::INCR);
+            gl.enable(Gl::BLEND);
+            gl.blend_func(Gl::DST_COLOR, Gl::ZERO);
+            if let Some(im) = &self.immeubles {
+                gl.use_program(Some(&self.p.ombre_imm));
+                gl.bind_vertex_array(Some(&im.ombre));
+                for &(a, b, _) in &self.plages_imm {
+                    gl.bind_buffer(Gl::ARRAY_BUFFER, Some(&im.instances));
+                    attributs(
+                        gl,
+                        ATTR_IMMEUBLE,
+                        TAILLE_IMMEUBLE,
+                        a as i32 * TAILLE_IMMEUBLE,
+                        1,
+                    );
+                    gl.draw_elements_instanced_with_i32(
+                        Gl::TRIANGLES,
+                        30,
+                        Gl::UNSIGNED_SHORT,
+                        0,
+                        (b - a) as i32,
+                    );
+                    stats.appels += 1;
+                }
+            }
+            if let Some(ar) = &self.arbres {
+                gl.use_program(Some(&self.p.ombre_arbre));
+                gl.bind_vertex_array(Some(&ar.ombre));
+                for &(a, b) in &self.plages_arbres {
+                    gl.bind_buffer(Gl::ARRAY_BUFFER, Some(&ar.instances));
+                    attributs(gl, ATTR_ARBRE, TAILLE_ARBRE, a as i32 * TAILLE_ARBRE, 1);
+                    gl.draw_elements_instanced_with_i32(
+                        Gl::TRIANGLES,
+                        48,
+                        Gl::UNSIGNED_SHORT,
+                        0,
+                        (b - a) as i32,
+                    );
+                    stats.appels += 1;
+                }
+            }
+            if let Some(m) = &self.maillage {
+                gl.use_program(Some(&self.p.ombre_maillage));
+                gl.bind_vertex_array(Some(&m.ombre));
+                gl.draw_elements_with_i32(Gl::TRIANGLES, m.n, Gl::UNSIGNED_INT, 0);
+                stats.appels += 1;
+            }
+            gl.disable(Gl::BLEND);
+            gl.disable(Gl::STENCIL_TEST);
+        }
+
+        // 3. Volumes, avec tampon de profondeur.
+        gl.enable(Gl::DEPTH_TEST);
+        gl.depth_func(Gl::LEQUAL);
+        gl.enable(Gl::CULL_FACE);
+        gl.cull_face(Gl::BACK);
+        if let Some(im) = &self.immeubles {
+            for loin in [false, true] {
+                let (prog, vao, n) = if loin {
+                    (&self.p.imm_loin, &im.loin, 30)
+                } else {
+                    (&self.p.imm, &im.proche, 54)
+                };
+                gl.use_program(Some(prog));
+                gl.bind_vertex_array(Some(vao));
+                for &(a, b, l) in &self.plages_imm {
+                    if l != loin {
+                        continue;
+                    }
+                    gl.bind_buffer(Gl::ARRAY_BUFFER, Some(&im.instances));
+                    attributs(
+                        gl,
+                        ATTR_IMMEUBLE,
+                        TAILLE_IMMEUBLE,
+                        a as i32 * TAILLE_IMMEUBLE,
+                        1,
+                    );
+                    gl.draw_elements_instanced_with_i32(
+                        Gl::TRIANGLES,
+                        n,
+                        Gl::UNSIGNED_SHORT,
+                        0,
+                        (b - a) as i32,
+                    );
+                    stats.appels += 1;
+                    if loin {
+                        stats.immeubles_lointains += b - a;
+                    } else {
+                        stats.immeubles_proches += b - a;
+                    }
+                }
+            }
+        }
+        if let Some(ar) = &self.arbres {
+            gl.use_program(Some(&self.p.arbre));
+            gl.bind_vertex_array(Some(&ar.vao));
+            for &(a, b) in &self.plages_arbres {
+                gl.bind_buffer(Gl::ARRAY_BUFFER, Some(&ar.instances));
+                attributs(gl, ATTR_ARBRE, TAILLE_ARBRE, a as i32 * TAILLE_ARBRE, 1);
+                gl.draw_elements_instanced_with_i32(
+                    Gl::TRIANGLES,
+                    48,
+                    Gl::UNSIGNED_SHORT,
+                    0,
+                    (b - a) as i32,
+                );
+                stats.appels += 1;
+            }
+        }
+        gl.disable(Gl::CULL_FACE);
+        if let Some(m) = &self.maillage {
+            gl.use_program(Some(&self.p.maillage));
+            gl.bind_vertex_array(Some(&m.vao));
+            gl.draw_elements_with_i32(Gl::TRIANGLES, m.n, Gl::UNSIGNED_INT, 0);
+            stats.appels += 1;
+        }
+
+        // 4. Foule
+        let ag = &self.agents;
+        if ag.count > 0 {
+            gl.use_program(Some(&self.p.agent));
+            gl.uniform1f(self.u_rayon.as_ref(), rayon_agent);
+            gl.bind_vertex_array(Some(&ag.vao));
+            gl.bind_buffer(Gl::ARRAY_BUFFER, Some(&ag.tampon));
+            // SAFETY : vue utilisée immédiatement.
+            unsafe {
+                let vue = js_sys::Uint32Array::view(&ag.data[..ag.count * 3]);
+                gl.buffer_sub_data_with_i32_and_array_buffer_view(Gl::ARRAY_BUFFER, 0, &vue);
+            }
+            gl.draw_arrays_instanced(Gl::TRIANGLE_STRIP, 0, 4, ag.count as i32);
+            stats.appels += 1;
         }
         gl.bind_vertex_array(None);
+        self.stats = stats;
     }
 }
