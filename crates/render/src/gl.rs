@@ -239,6 +239,38 @@ struct Programmes {
     calque: WebGlProgram,
 }
 
+/// Niveau de qualité graphique (étape 10 : qualité adaptative pour vieux PC et mobiles).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Qualite {
+    Bas,
+    Moyen,
+    Eleve,
+}
+
+impl Qualite {
+    pub fn depuis_str(s: &str) -> Self {
+        match s {
+            "bas" => Qualite::Bas,
+            "moyen" => Qualite::Moyen,
+            _ => Qualite::Eleve,
+        }
+    }
+    pub fn id(self) -> &'static str {
+        match self {
+            Qualite::Bas => "bas",
+            Qualite::Moyen => "moyen",
+            Qualite::Eleve => "eleve",
+        }
+    }
+    pub fn distance_lod(self) -> f32 {
+        match self {
+            Qualite::Bas => 900.0,
+            Qualite::Moyen => 1_450.0,
+            Qualite::Eleve => DISTANCE_LOD,
+        }
+    }
+}
+
 /// Distance au-delà de laquelle une tuile est dessinée en version simplifiée (m).
 const DISTANCE_LOD: f32 = 1_900.0;
 
@@ -263,6 +295,7 @@ pub struct Renderer {
     gabarits: [(WebGlBuffer, WebGlBuffer); 3],
     largeur: u32,
     hauteur: u32,
+    qualite: Qualite,
     pub stats: Stats,
 }
 
@@ -452,8 +485,17 @@ impl Renderer {
             gabarits,
             largeur: canvas.width(),
             hauteur: canvas.height(),
+            qualite: Qualite::Eleve,
             stats: Stats::default(),
         })
+    }
+
+    pub fn set_qualite(&mut self, q: Qualite) {
+        self.qualite = q;
+    }
+
+    pub fn qualite(&self) -> Qualite {
+        self.qualite
     }
 
     pub fn resize(&mut self, largeur: u32, hauteur: u32) {
@@ -675,14 +717,16 @@ impl Renderer {
                 (t.min[1] + t.max[1]) * 0.5,
                 0.0,
             );
-            let loin = c.distance(oeil) > DISTANCE_LOD;
+            let dist_tuile = c.distance(oeil);
+            let loin = dist_tuile > self.qualite.distance_lod();
             if t.immeubles.1 > t.immeubles.0 {
                 match self.plages_imm.last_mut() {
                     Some(p) if p.1 == t.immeubles.0 && p.2 == loin => p.1 = t.immeubles.1,
                     _ => self.plages_imm.push((t.immeubles.0, t.immeubles.1, loin)),
                 }
             }
-            if t.arbres.1 > t.arbres.0 {
+            let voir_arbres = self.qualite != Qualite::Bas || dist_tuile < 1_300.0;
+            if voir_arbres && t.arbres.1 > t.arbres.0 {
                 match self.plages_arbres.last_mut() {
                     Some(p) if p.1 == t.arbres.0 => p.1 = t.arbres.1,
                     _ => self.plages_arbres.push(t.arbres),
@@ -690,8 +734,8 @@ impl Renderer {
             }
         }
 
-        // 2. Ombres portées (pochoir : chaque pixel n'est assombri qu'une fois).
-        if lum.nuit < 0.97 {
+        // 2. Ombres portées (pochoir : désactivées en qualité Bas pour les appareils faibles).
+        if lum.nuit < 0.97 && self.qualite != Qualite::Bas {
             gl.enable(Gl::STENCIL_TEST);
             gl.stencil_func(Gl::EQUAL, 0, 0xff);
             gl.stencil_op(Gl::KEEP, Gl::KEEP, Gl::INCR);
@@ -719,7 +763,9 @@ impl Renderer {
                     stats.appels += 1;
                 }
             }
-            if let Some(ar) = &self.arbres {
+            if self.qualite == Qualite::Eleve
+                && let Some(ar) = &self.arbres
+            {
                 gl.use_program(Some(&self.p.ombre_arbre));
                 gl.bind_vertex_array(Some(&ar.ombre));
                 for &(a, b) in &self.plages_arbres {

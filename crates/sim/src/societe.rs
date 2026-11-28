@@ -475,7 +475,7 @@ impl MoteurSociete {
                 let facteur_tol = 0.65 + 0.55 * self.tolerance_radicaux;
                 let act = (dep * rad.intensite * facteur_tol * 42.0).clamp(0.0, 100.0);
                 activite_rad += act;
-                impact_op_rad += act * rad.impact_opinion_manif * 0.004;
+                impact_op_rad += act * rad.impact_opinion_manif * 0.0014;
             }
         }
         self.stats.activite_radicale =
@@ -526,24 +526,30 @@ impl MoteurSociete {
 
         // 7. Opinion publique (-100..+100) avec inertie et indécis.
         let mut force_opinion = 0.0f32;
+        let ratio_marche = manif.stats.en_marche as f32 / n_agents.max(1) as f32;
         // Cortège pacifique qui avance : positif pour les manifestants.
-        if self.stats.tension_globale < 32.0 && manif.stats.en_marche > 200 {
-            force_opinion += 0.08;
+        if self.stats.tension_globale < 54.0 && ratio_marche > 0.15 {
+            force_opinion += 0.055 * (1.0 - self.stats.tension_globale / 66.0).max(0.0);
         }
-        // Nasse prolongée ou dispersion brutale sous les caméras : coûte à la police -> +opinion manif.
-        if ratio_nasse > 0.08 {
-            force_opinion += ratio_nasse * 0.75 * (0.6 + couv_media_moy);
+        // Nasse, dispersion ou dispositif lourd sous les caméras : coût médiatique pour la police.
+        if ratio_nasse > 0.05 {
+            force_opinion += ratio_nasse * 0.85 * (0.6 + couv_media_moy);
         }
-        if police.doctrine == Doctrine::Dispersion && ratio_disp > 0.12 {
+        if matches!(police.doctrine, Doctrine::Dispersion | Doctrine::Nasse)
+            && self.stats.tension_globale > 42.0
+        {
+            force_opinion += 0.032 * (1.15 - self.tolerance_radicaux * 0.5) * couv_media_moy;
+        }
+        if police.doctrine == Doctrine::Dispersion && ratio_disp > 0.08 {
             force_opinion += 0.14 * (1.2 - self.tolerance_radicaux);
         }
-        // Zones sensibles menacées ou agitation radicale forte : coûte aux manifestants -> -opinion manif.
+        // Zones sensibles menacées ou agitation radicale forte : coûte aux manifestants.
         if alerte_sensible {
-            force_opinion -= 0.16;
+            force_opinion -= 0.14;
         }
         force_opinion += impact_op_rad;
         if self.stats.tension_globale > 68.0 {
-            force_opinion -= 0.09;
+            force_opinion -= 0.08;
         }
 
         // Pondération par les médias (sensationnalisme + biais) et le réservoir d'indécis.
@@ -569,12 +575,15 @@ impl MoteurSociete {
         self.stats.objectif_police_atteint =
             self.stats.tension_globale <= sc.tension_max_police && self.stats.ticks_sensibles < 200;
 
-        let score_m = (avancee * 0.55 + ((self.stats.opinion + 100.0) * 0.5) * 0.35
-            - (ratio_disp * 40.0))
+        let score_m = (14.0
+            + avancee * 0.45
+            + ((self.stats.opinion + 100.0) * 0.5) * 0.50
+            + ratio_marche * 15.0
+            - (ratio_disp * 35.0))
             .clamp(0.0, 100.0);
-        let score_p = ((100.0 - self.stats.tension_globale) * 0.40
-            + ((100.0 - self.stats.opinion) * 0.5) * 0.30
-            + (100.0 - avancee).max(0.0) * 0.30
+        let score_p = ((100.0 - self.stats.tension_globale) * 0.38
+            + ((100.0 - self.stats.opinion) * 0.5) * 0.42
+            + (100.0 - avancee).max(0.0) * 0.16
             - (self.stats.ticks_sensibles as f32 * 0.08).min(30.0))
         .clamp(0.0, 100.0);
         self.stats.score_manif = score_m;

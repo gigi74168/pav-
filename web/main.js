@@ -62,9 +62,10 @@ async function demarrer() {
 
   const canvas = $('scene');
   let jeu;
-  // Résolution : pixels réels de l'écran, plafonnés à 2× (gros gain sur mobile, invisible à l'œil).
+  let echelleDpr = 1.0;
+  // Résolution : pixels réels de l'écran, plafonnés à 2× et modulables par la qualité adaptative.
   const redimensionner = () => {
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const dpr = Math.max(0.65, Math.min(window.devicePixelRatio || 1, 2) * echelleDpr);
     const w = Math.max(1, Math.round(canvas.clientWidth * dpr));
     const h = Math.max(1, Math.round(canvas.clientHeight * dpr));
     if (canvas.width !== w || canvas.height !== h) {
@@ -476,6 +477,60 @@ async function demarrer() {
     $('menu-accueil').hidden = false;
   }
 
+  // ---- Qualité adaptative (étape 10) & Accessibilité (étape 11)
+  const simdDispo = (() => {
+    try {
+      return WebAssembly.validate(new Uint8Array([0,97,115,109,1,0,0,0,1,5,1,96,0,1,123,3,2,1,0,10,10,1,8,0,65,0,253,15,253,98,11]));
+    } catch { return false; }
+  })();
+  $('m-simd').textContent = simdDispo ? 'disponible' : 'repli scalaire';
+  const NIVEAUX_Q = ['bas', 'moyen', 'eleve'];
+  let modeQualite = localStorage.getItem('pave_qualite') || 'auto';
+  let idxQ = 2;
+  let fenetresBasses = 0;
+  let fenetresHautes = 0;
+  const appliquerQualite = (q) => {
+    jeu.set_qualite(q);
+    echelleDpr = q === 'bas' ? 0.75 : (q === 'moyen' ? 0.9 : 1.0);
+    redimensionner();
+  };
+  $('choix-qualite').value = modeQualite;
+  if (modeQualite !== 'auto') appliquerQualite(modeQualite);
+  $('choix-qualite').addEventListener('change', (e) => {
+    modeQualite = e.target.value;
+    localStorage.setItem('pave_qualite', modeQualite);
+    if (modeQualite !== 'auto') {
+      idxQ = Math.max(0, NIVEAUX_Q.indexOf(modeQualite));
+      appliquerQualite(modeQualite);
+    }
+  });
+  const majDaltonien = (on) => {
+    document.body.classList.toggle('daltonien', on);
+    jeu.set_daltonien(on);
+    localStorage.setItem('pave_daltonien', on ? '1' : '0');
+  };
+  const majContraste = (on) => {
+    document.body.classList.toggle('contraste-eleve', on);
+    localStorage.setItem('pave_contraste', on ? '1' : '0');
+  };
+  const majTailleTexte = (px) => {
+    document.documentElement.style.setProperty('--taille-texte', `${px}px`);
+    $('taille-texte-val').textContent = `${px} px`;
+    localStorage.setItem('pave_texte', String(px));
+  };
+  const daltInit = localStorage.getItem('pave_daltonien') === '1';
+  $('opt-daltonien').checked = daltInit;
+  majDaltonien(daltInit);
+  const contInit = localStorage.getItem('pave_contraste') === '1';
+  $('opt-contraste').checked = contInit;
+  majContraste(contInit);
+  const txtInit = parseInt(localStorage.getItem('pave_texte') || '15', 10) || 15;
+  $('taille-texte').value = String(txtInit);
+  majTailleTexte(txtInit);
+  $('opt-daltonien').addEventListener('change', (e) => majDaltonien(e.target.checked));
+  $('opt-contraste').addEventListener('change', (e) => majContraste(e.target.checked));
+  $('taille-texte').addEventListener('input', (e) => majTailleTexte(parseInt(e.target.value, 10)));
+
   // ---- Heure
   const curseur = $('heure');
   const majHeure = () => { $('heure-texte').textContent = formatHeure(jeu.heure()); };
@@ -542,7 +597,30 @@ async function demarrer() {
       stats.fps = (stats.images * 1000) / ecoule;
       stats.simMoy = stats.sim / stats.images;
       stats.renduMoy = stats.rendu / stats.images;
+      if (modeQualite === 'auto') {
+        if (stats.fps < 24 && idxQ > 0) {
+          fenetresBasses++;
+          fenetresHautes = 0;
+          if (fenetresBasses >= 4) {
+            idxQ--;
+            fenetresBasses = 0;
+            appliquerQualite(NIVEAUX_Q[idxQ]);
+          }
+        } else if (stats.fps > 52 && idxQ < 2) {
+          fenetresHautes++;
+          fenetresBasses = 0;
+          if (fenetresHautes >= 8) {
+            idxQ++;
+            fenetresHautes = 0;
+            appliquerQualite(NIVEAUX_Q[idxQ]);
+          }
+        } else {
+          fenetresBasses = 0;
+          fenetresHautes = 0;
+        }
+      }
       $('m-fps').textContent = stats.fps.toFixed(0);
+      $('m-qualite').textContent = `${jeu.qualite()} (${Math.round(echelleDpr * 100)} %)`;
       $('m-rendu').textContent = stats.renduMoy.toFixed(2) + ' ms';
       $('m-appels').textContent = jeu.appels_dessin();
       $('m-immeubles').textContent = jeu.immeubles_dessines().toLocaleString('fr-FR') + ' / ' + jeu.immeubles().toLocaleString('fr-FR');

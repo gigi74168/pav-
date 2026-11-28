@@ -350,6 +350,7 @@ name = "pave-bench"
 version = "0.1.0"
 dependencies = [
  "criterion",
+ "pave-data",
  "pave-sim",
 ]
 
@@ -369,6 +370,7 @@ dependencies = [
  "glam",
  "pave-data",
  "pave-render",
+ "pave-replay",
  "pave-sim",
  "pave-ville",
  "wasm-bindgen",
