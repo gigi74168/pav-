@@ -1,12 +1,18 @@
 [package]
 name = "pave-data"
-description = "Schémas et validation des données de Pavé (fichiers RON)"
+description = "Schémas, validation et compilation des données de Pavé (fichiers RON)"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 repository.workspace = true
 rust-version.workspace = true
 
+[features]
+# `source` : lecture des fichiers RON et compilation (build et outils uniquement, pas dans le wasm).
+source = ["dep:ron"]
+default = ["source"]
+
 [dependencies]
 serde.workspace = true
-ron.workspace = true
+ron = { workspace = true, optional = true }
+postcard.workspace = true

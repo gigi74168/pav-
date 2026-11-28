@@ -12,9 +12,10 @@ authors = ["Projet Pavé"]
 
 [workspace.dependencies]
 pave-sim = { path = "crates/sim" }
-pave-data = { path = "crates/data" }
+pave-data = { path = "crates/data", default-features = false }
 pave-render = { path = "crates/render" }
 pave-replay = { path = "crates/replay" }
+pave-ville = { path = "crates/ville" }
 wasm-bindgen = "=0.2.130"
 js-sys = "0.3.107"
 web-sys = "0.3.107"
@@ -22,6 +23,8 @@ serde = { version = "1.0.229", features = ["derive"] }
 ron = "0.12.3"
 criterion = { version = "0.8.2", default-features = false, features = ["cargo_bench_support"] }
 open = "5.4.5"
+postcard = { version = "1.2.0", default-features = false, features = ["alloc"] }
+glam = { version = "0.34.3", default-features = false, features = ["std"] }
 
 # Profil de production : vitesse d'abord (priorité n°1), wasm-opt réduit ensuite la taille.
 [profile.release]

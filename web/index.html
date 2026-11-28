@@ -13,31 +13,53 @@
 <link rel="modulepreload" href="pkg/pave_game.js">
 </head>
 <body>
-<canvas id="scene" aria-label="Vue de la manifestation"></canvas>
+<canvas id="scene" aria-label="Vue de Paris" tabindex="0"></canvas>
+<div id="etiquettes" aria-hidden="true"></div>
 
 <header id="barre">
   <strong>Pavé</strong> <span id="version" class="discret"></span>
-  <span class="discret">· étape 1 : banc d'essai</span>
+  <nav class="modes">
+    <a href="./" id="lien-carte">Carte</a>
+    <a href="?mode=banc" id="lien-banc">Banc d'essai</a>
+  </nav>
 </header>
 
-<aside id="mesures" aria-live="off">
-  <div><span>Images/s</span><b id="m-fps">–</b></div>
-  <div><span>Agents</span><b id="m-agents">–</b></div>
-  <div><span>Simulation</span><b id="m-sim">–</b></div>
-  <div><span>Rendu (CPU)</span><b id="m-rendu">–</b></div>
-  <div><span>Tick</span><b id="m-tick">–</b></div>
-  <div class="actions">
-    <label>Agents
-      <select id="choix-agents">
+<aside id="panneau">
+  <div class="ligne" id="bloc-heure">
+    <label for="heure">Heure <b id="heure-texte">16 h 00</b></label>
+    <input id="heure" type="range" min="7" max="23" step="0.25" value="16">
+    <label class="case"><input id="heure-auto" type="checkbox"> défiler</label>
+  </div>
+  <div class="ligne boutons" role="group" aria-label="Caméra">
+    <button type="button" data-action="tourner-g" title="Tourner à gauche (Q / A)">⟲</button>
+    <button type="button" data-action="tourner-d" title="Tourner à droite (E)">⟳</button>
+    <button type="button" data-action="incliner" title="Incliner (R)">◢</button>
+    <button type="button" data-action="redresser" title="Vue de dessus (F)">▣</button>
+    <button type="button" data-action="zoom-av" title="Zoomer (+)">+</button>
+    <button type="button" data-action="zoom-ar" title="Dézoomer (−)">−</button>
+    <button type="button" data-action="recentrer" title="Vue d'ensemble">⌂</button>
+  </div>
+  <details id="mesures">
+    <summary>Mesures <b id="m-fps">–</b> i/s</summary>
+    <div><span>Rendu (CPU)</span><b id="m-rendu">–</b></div>
+    <div><span>Appels de dessin</span><b id="m-appels">–</b></div>
+    <div class="carte-seul"><span>Immeubles dessinés</span><b id="m-immeubles">–</b></div>
+    <div class="carte-seul"><span>Génération de la ville</span><b id="m-generation">–</b></div>
+    <div class="banc-seul"><span>Agents</span><b id="m-agents">–</b></div>
+    <div class="banc-seul"><span>Simulation</span><b id="m-sim">–</b></div>
+    <div class="banc-seul"><span>Tick</span><b id="m-tick">–</b></div>
+    <div class="banc-seul actions">
+      <select id="choix-agents" aria-label="Nombre d'agents">
         <option>500</option><option>2000</option><option selected>5000</option>
         <option>10000</option><option>20000</option>
       </select>
-    </label>
-    <button id="bouton-pause" type="button">Pause</button>
-  </div>
+      <button id="bouton-pause" type="button">Pause</button>
+    </div>
+  </details>
+  <p class="aide discret">Glisser : déplacer · molette / pincer : zoom · clic droit ou 2 doigts : tourner · ZQSD/WASD, Q/E, R/F</p>
 </aside>
 
-<div id="chargement" role="status">Chargement du pavé…</div>
+<div id="chargement" role="status">Construction de Paris…</div>
 <div id="erreur" role="alert" hidden>
   <h1>Oups, Pavé ne peut pas démarrer</h1>
   <p id="erreur-texte"></p>

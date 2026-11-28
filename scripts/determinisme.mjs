@@ -15,4 +15,13 @@ if (obtenu !== attendu) {
   console.error('ÉCHEC : la simulation wasm diverge du natif !');
   process.exit(1);
 }
-console.log('OK : wasm et natif identiques au bit près.');
+console.log('OK : simulation wasm et natif identiques au bit près.');
+
+const villeAttendue = readFileSync(new URL('./golden-ville.txt', import.meta.url), 'utf8').trim();
+const ville = mod.empreinte_ville();
+console.log(`empreinte ville wasm : ${ville}  (référence native : ${villeAttendue})`);
+if (ville !== villeAttendue) {
+  console.error('ÉCHEC : la ville générée dans le wasm diffère du natif !');
+  process.exit(1);
+}
+console.log('OK : ville wasm et natif identiques au bit près.');

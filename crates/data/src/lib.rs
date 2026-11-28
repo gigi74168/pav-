@@ -2,7 +2,11 @@
 //!
 //! Schémas des fichiers de données (dossier `data/` à la racine) et leur validation.
 //! Les fichiers RON sont la source de vérité : on peut ajouter des éléments sans toucher au code.
-//! À partir de l'étape 2, ils seront compilés en binaire compact au build pour le wasm.
+//! Au build, ils sont validés puis compilés en binaire compact (postcard) pour le wasm,
+//! qui n'embarque donc pas de lecteur RON.
+
+pub mod carte;
+pub mod geo;
 
 use serde::Deserialize;
 
@@ -60,6 +64,7 @@ impl DureePartie {
 }
 
 impl Parties {
+    #[cfg(feature = "source")]
     pub fn depuis_ron(texte: &str) -> Result<Self, ErreurDonnees> {
         let p: Parties =
             ron::from_str(texte).map_err(|e| ErreurDonnees(format!("parties.ron : {e}")))?;
@@ -100,8 +105,10 @@ impl Parties {
 mod tests {
     use super::*;
 
+    #[cfg(feature = "source")]
     const PARTIES: &str = include_str!("../../../data/parties.ron");
 
+    #[cfg(feature = "source")]
     #[test]
     fn les_donnees_du_jeu_sont_valides() {
         let p = Parties::depuis_ron(PARTIES).unwrap();

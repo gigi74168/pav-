@@ -12,6 +12,12 @@ crate-type = ["cdylib", "rlib"]
 
 [dependencies]
 pave-sim.workspace = true
+pave-data.workspace = true
+pave-ville.workspace = true
 pave-render.workspace = true
+glam.workspace = true
 wasm-bindgen.workspace = true
 web-sys = { workspace = true, features = ["HtmlCanvasElement", "Window", "Performance"] }
+
+[build-dependencies]
+pave-data = { workspace = true, features = ["source"] }

@@ -1,6 +1,6 @@
 [package]
 name = "pave-render"
-description = "Rendu WebGL2 minimal et instancié de Pavé"
+description = "Rendu WebGL2 minimal et instancié de Pavé (vue inclinée façon maquette)"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -8,6 +8,8 @@ repository.workspace = true
 rust-version.workspace = true
 
 [dependencies]
+pave-ville.workspace = true
+glam.workspace = true
 wasm-bindgen.workspace = true
 js-sys.workspace = true
 web-sys = { workspace = true, features = [

@@ -1,0 +1,26 @@
+//! Valide les données du jeu (dossier `data/`) et les compile en binaire compact.
+//! Une erreur dans un fichier RON arrête le build avec un message clair en français.
+
+use pave_data::carte::CarteSource;
+use std::path::PathBuf;
+
+fn main() {
+    let racine = PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").unwrap()).join("../../data");
+    let out = PathBuf::from(std::env::var("OUT_DIR").unwrap());
+
+    let chemin = racine.join("carte.ron");
+    println!("cargo:rerun-if-changed={}", chemin.display());
+    let texte = std::fs::read_to_string(&chemin).expect("lecture de data/carte.ron");
+    let carte = match CarteSource::depuis_ron(&texte).and_then(|c| c.compiler()) {
+        Ok(c) => c,
+        Err(e) => panic!("\n\nErreur dans les données du jeu : {e}\n\n"),
+    };
+    std::fs::write(out.join("carte.bin"), carte.en_binaire()).unwrap();
+
+    let chemin = racine.join("parties.ron");
+    println!("cargo:rerun-if-changed={}", chemin.display());
+    let texte = std::fs::read_to_string(&chemin).expect("lecture de data/parties.ron");
+    if let Err(e) = pave_data::Parties::depuis_ron(&texte) {
+        panic!("\n\nErreur dans les données du jeu : {e}\n\n");
+    }
+}
