@@ -275,6 +275,53 @@ impl Manif {
         }
     }
 
+    /// Fait arriver des renforts / retardataires par le métro à un nœud du graphe (zéro allocation).
+    pub fn renforcer_a_noeud(&mut self, noeud: u16, quantite: usize) -> u32 {
+        let Some(nd) = self.graphe.noeuds.get(noeud as usize) else {
+            return 0;
+        };
+        let centre = nd.pos;
+        let rayon = nd.rayon_place.max(18.0);
+        let adj = &self.graphe.adjacence[noeud as usize];
+        let arete_def = adj.first().map_or(0, |&(_, e)| e);
+        let etape_cible = self.etapes.len().saturating_sub(1) as u8;
+        let mut deplaces = 0u32;
+        let n = self.x.len();
+        // Priorise d'abord les dispersés / retardataires, puis la queue du cortège.
+        for passe in 0..2 {
+            for i in (0..n).rev() {
+                if deplaces as usize >= quantite {
+                    return deplaces;
+                }
+                let eligible = if passe == 0 {
+                    self.etat[i] == EtatAgent::Disperse || self.etat[i] == EtatAgent::Bouchon
+                } else {
+                    self.etat[i] != EtatAgent::Arrive
+                };
+                if !eligible {
+                    continue;
+                }
+                let ang = self.rng.next_f32() * core::f32::consts::TAU;
+                let (s, c) = pave_data::geo::sin_cos(ang);
+                let r = rayon * self.rng.next_f32().sqrt();
+                self.x[i] = centre[0] + c * r;
+                self.y[i] = centre[1] + s * r;
+                self.px[i] = self.x[i];
+                self.py[i] = self.y[i];
+                self.vx[i] = 0.0;
+                self.vy[i] = 0.0;
+                self.arete[i] = arete_def;
+                self.etat[i] = EtatAgent::Marche;
+                self.fuite_noeud[i] = u16::MAX;
+                if self.etape[i] < etape_cible {
+                    self.etape[i] = etape_cible;
+                }
+                deplaces += 1;
+            }
+        }
+        deplaces
+    }
+
     /// Regroupe tous les agents sur la place de départ et les rues adjacentes.
     pub fn reinitialiser_positions(&mut self) {
         self.tick = 0;

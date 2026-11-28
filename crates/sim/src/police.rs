@@ -146,6 +146,7 @@ pub struct DispositifPolice {
     dernier_tick_ia_police: u32,
     dernier_tick_ia_manif: u32,
     front_detecte: Option<V2>,
+    leurre_front: Option<V2>,
     #[allow(dead_code)]
     rng: Pcg32,
 }
@@ -177,6 +178,7 @@ impl DispositifPolice {
             dernier_tick_ia_police: 0,
             dernier_tick_ia_manif: 0,
             front_detecte: None,
+            leurre_front: None,
             rng: Pcg32::new(graine, 0x706f_6c69),
         };
         d.deployer_initial(graphe);
@@ -624,13 +626,23 @@ impl DispositifPolice {
         self.stats.drones_actifs = drones;
     }
 
+    /// Active ou désactive un leurre de front pour l'option « Fausses pistes ».
+    pub fn set_leurre_front(&mut self, pos: Option<V2>) {
+        self.leurre_front = pos;
+    }
+
+    /// Ajoute une sur-saturation mobile (ex. événement « Saturation d'une antenne relais »).
+    pub fn ajouter_saturation_mobile(&mut self, delta: f32) {
+        self.stats.saturation_mobile = (self.stats.saturation_mobile + delta).clamp(0.05, 0.98);
+    }
+
     fn step_ia_police(
         &mut self,
         graphe: &Graphe,
         prof_diff: &pave_data::police::ProfilDifficulte,
         prof_doc: &pave_data::police::ProfilDoctrine,
     ) {
-        let Some(front) = self.front_detecte else {
+        let Some(front) = self.leurre_front.or(self.front_detecte) else {
             return;
         };
         let Some(noeud_front) = graphe.noeud_le_plus_proche(front, 420.0) else {

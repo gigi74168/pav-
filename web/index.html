@@ -24,6 +24,27 @@
   </nav>
 </header>
 
+<section id="bandeau-societe" class="carte-seul" aria-label="Opinion, tension et médias">
+  <div class="jauges-soc">
+    <div class="jauge-bloc">
+      <span class="etq-mini">Opinion <b id="soc-opinion">+4</b> <small class="discret">(indécis <span id="soc-indecis">42</span>%)</small></span>
+      <div class="barre-opinion" title="−100 pro-ordre · +100 pro-manifestants">
+        <i id="curseur-opinion" style="left:52%"></i>
+      </div>
+    </div>
+    <div class="jauge-bloc">
+      <span class="etq-mini">Tension <b id="soc-tension">12</b>/100</span>
+      <div class="barre-tension"><i id="rempl-tension" style="width:12%"></i></div>
+    </div>
+  </div>
+  <button type="button" id="bandeau-une" class="une-ticker" title="Cliquer pour changer de journal">
+    <strong id="une-journal">Le Quotidien du Boulevard</strong> — <span id="une-texte">Paris défile dans le calme…</span>
+  </button>
+  <div id="alerte-evenement" class="alerte-evenement" hidden>
+    <strong id="ev-nom"></strong> <span id="ev-desc"></span> <b id="ev-chrono"></b>
+  </div>
+</section>
+
 <aside id="panneau-tactique" class="carte-seul">
   <details open>
     <summary>Parcours &amp; terrain</summary>
@@ -127,6 +148,30 @@
         <div><span>Sat. radio</span><b id="pol-radio">–</b></div>
         <div><span>Sat. mobile</span><b id="pol-mobile">–</b></div>
       </div>
+    </div>
+
+    <div class="bloc-parcours" id="bloc-societe">
+      <div class="ligne">
+        <select id="choix-scenario" aria-label="Scénario">
+          <option value="classique">Scénario : Classique Est-Parisien</option>
+          <option value="institutions">Scénario : Pression institutions</option>
+          <option value="ponts">Scénario : Traversée de Paris</option>
+        </select>
+      </div>
+      <p id="texte-objectifs" class="aide discret"></p>
+      <div class="ligne">
+        <label class="etq-mini" for="tolerance-rad">Tolérance radicaux <b id="tol-val">50 %</b></label>
+        <input id="tolerance-rad" type="range" min="0" max="1" step="0.05" value="0.5">
+      </div>
+      <div class="ligne calques">
+        <label class="case"><input id="opt-metro" type="checkbox" checked> Option Métro</label>
+        <label class="case"><input id="opt-fausse-piste" type="checkbox" checked> Fausses pistes</label>
+      </div>
+      <div class="ligne actions-cortege">
+        <button type="button" id="btn-metro">🚇 Métro</button>
+        <button type="button" id="btn-fausse-piste" class="secondaire">🎭 Fausse piste</button>
+      </div>
+      <div id="retour-action" class="discret" style="font-size:.76rem;min-height:1em"></div>
     </div>
 
     <section id="fiche-mobilier" class="fiche" hidden>

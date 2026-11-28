@@ -132,9 +132,39 @@ body.banc #bloc-heure { display: none; }
 }
 #erreur h1 { font-size: 1.4rem; margin: 0 0 12px; }
 #erreur p { max-width: 34em; margin: 0 auto; }
+#bandeau-societe {
+  position: fixed; top: 12px; left: 50%; transform: translateX(-50%); z-index: 9;
+  width: min(520px, calc(100vw - 380px)); padding: 7px 10px; border-radius: 10px;
+  background: var(--papier); border: 1px solid var(--bord); box-shadow: var(--ombre);
+  display: flex; flex-direction: column; gap: 5px;
+}
+.jauges-soc { display: grid; grid-template-columns: 1.35fr 1fr; gap: 10px; align-items: center; }
+.jauge-bloc { display: flex; flex-direction: column; gap: 3px; }
+.etq-mini { font-size: .78rem; }
+.barre-opinion {
+  position: relative; height: 7px; border-radius: 4px;
+  background: linear-gradient(90deg, #27539c 0%, #c8c0ad 50%, #c84034 100%);
+}
+.barre-opinion i {
+  position: absolute; top: -3px; width: 5px; height: 13px; border-radius: 2px;
+  background: #1a212b; transform: translateX(-50%);
+}
+.barre-tension { height: 7px; border-radius: 4px; background: rgba(0,0,0,.1); overflow: hidden; }
+.barre-tension i { display: block; height: 100%; background: linear-gradient(90deg, #3a965c, #e8b223, #d6342e); }
+.une-ticker {
+  text-align: left; font-size: .78rem; padding: 4px 8px; border-radius: 6px;
+  background: rgba(31,38,48,.06); border: 1px solid rgba(31,38,48,.12);
+  color: var(--encre); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.une-ticker:hover { background: rgba(31,38,48,.12); }
+.alerte-evenement {
+  font-size: .78rem; padding: 4px 8px; border-radius: 6px;
+  background: rgba(232,160,36,.22); border: 1px solid rgba(200,120,20,.45);
+}
 @media (max-width: 720px) {
   #panneau { left: 12px; right: 12px; width: auto; }
   #panneau-tactique { left: 12px; right: 12px; width: auto; max-height: 44vh; }
+  #bandeau-societe { top: 56px; left: 12px; right: 12px; width: auto; transform: none; }
   .aide { display: none; }
   .modes a { padding: 2px 6px; }
 }

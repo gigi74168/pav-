@@ -52,3 +52,12 @@ if (police !== policeAttendue) {
   process.exit(1);
 }
 console.log('OK : police et IA wasm et natif identiques au bit près.');
+
+const societeAttendue = readFileSync(new URL('./golden-societe.txt', import.meta.url), 'utf8').trim();
+const societe = mod.sonde_societe(12345, 1200, 140);
+console.log(`empreinte société wasm : ${societe}  (référence native : ${societeAttendue})`);
+if (societe !== societeAttendue) {
+  console.error('ÉCHEC : le moteur société/médias/événements wasm diffère du natif !');
+  process.exit(1);
+}
+console.log('OK : société, médias et événements wasm et natif identiques au bit près.');
