@@ -18,6 +18,9 @@
 
 <header id="barre">
   <strong>Pavé</strong> <span id="version" class="discret"></span>
+  <button type="button" id="btn-menu" class="mini-pill carte-seul">Menu</button>
+  <span id="chrono-partie" class="discret carte-seul" title="Temps restant de la partie">15:00</span>
+  <button type="button" id="btn-bilan" class="mini-pill carte-seul">Bilan</button>
   <nav class="modes">
     <a href="./" id="lien-carte">Carte</a>
     <a href="?mode=banc" id="lien-banc">Banc d'essai</a>
@@ -99,8 +102,12 @@
           <option value="1" selected>×1</option>
           <option value="2">×2</option>
           <option value="4">×4</option>
+          <option value="8">×8</option>
         </select>
         <button type="button" id="btn-manif-reset" class="secondaire" title="Rassembler au départ">↺</button>
+      </div>
+      <div class="ligne calques">
+        <label class="case"><input id="cam-auto" type="checkbox"> Caméra auto (suivi cortège)</label>
       </div>
       <div class="grille-infos">
         <div><span>En marche</span><b id="c-marche">–</b></div>
@@ -232,6 +239,112 @@
   </details>
   <p class="aide discret">Glisser : déplacer · molette / pincer : zoom · clic droit ou 2 doigts : tourner · ZQSD/WASD, Q/E, R/F</p>
 </aside>
+
+<section id="bandeau-duel" class="bandeau-duel carte-seul" hidden>
+  <strong id="duel-titre">Phase secrète</strong>
+  <span id="duel-consigne"></span>
+  <button type="button" id="btn-duel-suivant">Valider ma préparation →</button>
+</section>
+
+<div id="voile-duel" class="modale" hidden>
+  <div class="carte-modale">
+    <h2>Passation d'écran — Mode Duel</h2>
+    <p>Les Manifestants ont validé leur parcours secret. Passez l'écran au joueur <strong>Forces de l'ordre</strong> pour préparer le dispositif sans voir le tracé.</p>
+    <button type="button" id="btn-duel-pret">Je suis la Police — Préparer mon dispositif</button>
+  </div>
+</div>
+
+<section id="barre-duel" class="barre-duel carte-seul" hidden aria-label="Commandes Duel à deux">
+  <div class="camp-duel">
+    <strong>✊ Joueur 1 — Manifestants</strong>
+    <button type="button" id="duel-manif-parcours">Parcours</button>
+    <button type="button" id="duel-manif-metro">🚇 Métro</button>
+    <button type="button" id="duel-manif-leurre" class="secondaire">🎭 Fausse piste</button>
+  </div>
+  <div class="camp-duel">
+    <strong>🛡 Joueur 2 — Police</strong>
+    <button type="button" id="duel-pol-barrage">Barrage ici</button>
+    <button type="button" id="duel-pol-reserve">Réserve</button>
+    <button type="button" id="duel-pol-metro" class="secondaire">🚇 Station</button>
+  </div>
+</section>
+
+<div id="menu-accueil" class="modale carte-seul" hidden>
+  <div class="carte-modale">
+    <h1>Pavé</h1>
+    <p class="discret">Simulation stratégique de manifestation dans un mini-Paris haussmannien.</p>
+    <div class="grille-menu">
+      <label>Mode de jeu
+        <select id="menu-mode">
+          <option value="solo_manif">✊ Solo — Manifestants</option>
+          <option value="solo_police">🛡 Solo — Forces de l'ordre</option>
+          <option value="duel">⚔ Duel à deux (même écran)</option>
+          <option value="spectateur" selected>👁 Spectateur (IA contre IA)</option>
+        </select>
+      </label>
+      <label>Durée de partie
+        <select id="menu-duree">
+          <option value="rapide">5 min (14h → 18h)</option>
+          <option value="normale" selected>15 min (13h → 19h)</option>
+          <option value="longue">25 min (12h → 20h)</option>
+        </select>
+      </label>
+      <label>Difficulté IA
+        <select id="menu-diff">
+          <option value="facile">Facile</option>
+          <option value="normal" selected>Normal</option>
+          <option value="difficile">Difficile</option>
+          <option value="ultra">Ultra-difficile</option>
+        </select>
+      </label>
+      <label>Scénario
+        <select id="menu-scenario">
+          <option value="aleatoire" selected>🎲 Tirage au hasard</option>
+          <option value="classique">Classique Est-Parisien</option>
+          <option value="institutions">Pression sur les institutions</option>
+          <option value="ponts">La traversée de Paris</option>
+        </select>
+      </label>
+      <label>Graine (déterministe)
+        <input id="menu-graine" type="number" min="1" max="999999" value="1">
+      </label>
+      <div class="options-menu">
+        <label class="case"><input id="menu-metro" type="checkbox" checked> Option Métro</label>
+        <label class="case"><input id="menu-leurre" type="checkbox" checked> Option Fausses pistes</label>
+      </div>
+    </div>
+    <div class="ligne actions-modale">
+      <button type="button" id="btn-lancer-partie">Lancer la partie</button>
+      <button type="button" id="btn-fermer-menu" class="secondaire">Fermer / Vue libre</button>
+    </div>
+  </div>
+</div>
+
+<div id="ecran-bilan" class="modale carte-seul" hidden>
+  <div class="carte-modale bilan">
+    <h2 id="bilan-verdict">Bilan de la manifestation</h2>
+    <p id="bilan-motif" class="discret"></p>
+    <div class="grille-infos bilan-stats">
+      <div><span>Score Manifestants</span><b id="b-score-m">–</b></div>
+      <div><span>Score Police</span><b id="b-score-p">–</b></div>
+      <div><span>Opinion finale</span><b id="b-opinion">–</b></div>
+      <div><span>Tension finale</span><b id="b-tension">–</b></div>
+      <div><span>Avancée cortège</span><b id="b-avancee">–</b></div>
+      <div><span>Arrivés / Dispersés</span><b id="b-foule">–</b></div>
+    </div>
+    <div class="objectifs-bilan">
+      <div id="b-obj-m"></div>
+      <div id="b-obj-p"></div>
+    </div>
+    <h3>Les Unes du lendemain</h3>
+    <div id="bilan-unes" class="grille-unes"></div>
+    <div class="ligne actions-modale">
+      <button type="button" id="btn-bilan-rejouer">Rejouer</button>
+      <button type="button" id="btn-bilan-menu" class="secondaire">Menu principal</button>
+      <button type="button" id="btn-bilan-libre" class="secondaire">Continuer en libre</button>
+    </div>
+  </div>
+</div>
 
 <div id="chargement" role="status">Construction de Paris…</div>
 <div id="erreur" role="alert" hidden>

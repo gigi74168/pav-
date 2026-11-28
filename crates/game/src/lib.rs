@@ -7,9 +7,12 @@
 
 mod controle;
 mod editeur;
+mod partie;
 
 use controle::Controle;
 use editeur::{Editeur, Outil};
+use partie::{ModeJeu, PhasePartie, SuiviPartie};
+use pave_data::Parties;
 use pave_data::carte::Carte;
 use pave_data::graphe::Graphe;
 use pave_data::mobilier::CatalogueMobilier;
@@ -26,6 +29,8 @@ use web_sys::HtmlCanvasElement;
 
 /// Carte compilée au build depuis `data/carte.ron`.
 pub(crate) static CARTE: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/carte.bin"));
+/// Durées de partie compilées au build depuis `data/parties.ron`.
+pub(crate) static PARTIES: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/parties.bin"));
 /// Catalogue du mobilier urbain compilé au build depuis `data/mobilier.ron`.
 pub(crate) static MOBILIER: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/mobilier.bin"));
 /// Paramètres policiers et difficultés compilés au build depuis `data/police.ron`.
@@ -63,6 +68,7 @@ pub struct Game {
     manif: Option<Manif>,
     police: Option<DispositifPolice>,
     societe: Option<MoteurSociete>,
+    partie: SuiviPartie,
     graine: u64,
     camp: Camp,
     unite_sel: Option<u32>,
@@ -229,6 +235,8 @@ impl Game {
             };
         let generation_ms = maintenant(&perf) - t0;
         let n_etiq = etiquettes.len();
+        let parties =
+            Parties::depuis_binaire(PARTIES).map_err(|e| JsValue::from_str(&e.to_string()))?;
         Ok(Game {
             renderer,
             camera,
@@ -239,6 +247,7 @@ impl Game {
             manif,
             police,
             societe,
+            partie: SuiviPartie::new(parties),
             graine: graine as u64,
             camp: Camp::Spectateur,
             unite_sel: None,
@@ -268,7 +277,7 @@ impl Game {
         self.temps += dt;
         self.controle.clavier(&mut self.camera, dt as f32);
         self.camera.borner(self.bornes.0, self.bornes.1);
-        if self.heure_auto {
+        if self.heure_auto && !self.partie.horloge_liee {
             self.heure += dt as f32 / 20.0; // une heure de jeu toutes les 20 s
             if self.heure > 23.0 {
                 self.heure = 7.0;
@@ -322,9 +331,13 @@ impl Game {
                 (x, y, COULEURS[c.group[i] as usize & 3])
             });
         } else if let Some(m) = &mut self.manif {
-            let ia_police = self.camp != Camp::Police;
-            let ia_manif = self.camp != Camp::Manifestants;
-            if self.manif_en_cours {
+            let (ia_police, ia_manif) = match self.partie.mode {
+                ModeJeu::SoloManif => (true, false),
+                ModeJeu::SoloPolice => (false, true),
+                ModeJeu::Duel => (false, false),
+                ModeJeu::Spectateur => (self.camp != Camp::Police, self.camp != Camp::Manifestants),
+            };
+            if self.manif_en_cours && self.partie.phase == PhasePartie::EnCours {
                 self.accu_s += dt * self.vitesse_sim as f64;
                 let max_t = (MAX_TICKS_PAR_IMAGE as f32 * self.vitesse_sim).ceil() as u32;
                 let mut n = 0;
@@ -338,6 +351,10 @@ impl Game {
                     }
                     self.accu_s -= DT as f64;
                     n += 1;
+                    if self.partie.verifier_fin(m.tick(), m.len(), &m.stats) {
+                        self.manif_en_cours = false;
+                        break;
+                    }
                 }
                 if n == max_t {
                     self.accu_s = 0.0;
@@ -346,6 +363,42 @@ impl Game {
                     self.sim_ms = (maintenant(&self.perf) - t0) / n as f64;
                 }
                 alpha = (self.accu_s / DT as f64) as f32;
+                if self.partie.horloge_liee {
+                    self.heure = self.partie.heure_a_tick(m.tick());
+                }
+            }
+            // Caméra auto en mode Spectateur : suit la tête de cortège ou le point chaud.
+            if self.partie.camera_auto && self.partie.phase == PhasePartie::EnCours && !m.is_empty()
+            {
+                let mut cible = [m.x[0], m.y[0]];
+                if let Some(s) = &self.societe
+                    && s.stats.tension_max > 40.0
+                    && let Some(z) = s
+                        .zones
+                        .iter()
+                        .max_by(|a, b| a.tension.total_cmp(&b.tension))
+                {
+                    cible = z.centre;
+                } else {
+                    let pas = (m.len() / 64).max(1);
+                    let (mut sx, mut sy, mut c) = (0.0f32, 0.0f32, 0u32);
+                    let mut i = 0;
+                    while i < m.len() {
+                        if m.etat[i] != EtatAgent::Disperse {
+                            sx += m.x[i];
+                            sy += m.y[i];
+                            c += 1;
+                        }
+                        i += pas;
+                    }
+                    if c > 0 {
+                        cible = [sx / c as f32, sy / c as f32];
+                    }
+                }
+                let liss = (dt as f32 * 1.4).min(0.15);
+                self.camera.cible[0] += (cible[0] - self.camera.cible[0]) * liss;
+                self.camera.cible[1] += (cible[1] - self.camera.cible[1]) * liss;
+                self.camera.borner(self.bornes.0, self.bornes.1);
             }
             // Maillage 3D des unités policières, véhicules, drones, journalistes et leurre.
             if let Some(p) = &self.police {
@@ -363,11 +416,15 @@ impl Game {
             rayon_agent = (0.85 + self.camera.distance * 0.0012).clamp(0.85, 4.4);
             let camp = self.camp;
             let pol_ref = self.police.as_ref();
+            let masquer_duel_police = self.partie.phase == PhasePartie::PrepPolice;
             self.renderer.set_agents(m.len(), |i| {
                 let x = m.px[i] + (m.x[i] - m.px[i]) * alpha;
                 let y = m.py[i] + (m.y[i] - m.py[i]) * alpha;
-                // Brouillard d'information côté Police : masque les agents hors vision/drones/caméras.
-                if camp == Camp::Police && pol_ref.is_some_and(|p| !p.agent_visible(camp, [x, y])) {
+                // Brouillard d'information côté Police (ou préparation secrète Duel).
+                if masquer_duel_police
+                    || (camp == Camp::Police
+                        && pol_ref.is_some_and(|p| !p.agent_visible(camp, [x, y])))
+                {
                     return (1.0e7, 1.0e7, 0);
                 }
                 let col = match m.etat[i] {
@@ -422,6 +479,7 @@ impl Game {
             .as_mut()
             .is_some_and(|ed| ed.pointeur_bas(&self.camera, self.controle.ecran, id, x, y, bouton));
         if !capture {
+            self.partie.camera_auto = false;
             self.controle.bas(&self.camera, id, x, y, bouton);
         }
     }
@@ -1018,6 +1076,89 @@ impl Game {
         self.societe
             .as_ref()
             .map_or(0, |s| s.leurre_cooldown / TICK_HZ)
+    }
+
+    // ------------------------------------------------------------ modes de jeu, durées & bilan (étape 8)
+
+    pub fn lancer_partie(
+        &mut self,
+        mode: &str,
+        duree_id: &str,
+        difficulte: &str,
+        scenario_id: &str,
+        graine: u32,
+    ) {
+        self.graine = graine.max(1) as u64;
+        let m = ModeJeu::depuis_str(mode);
+        self.partie.demarrer(m, duree_id);
+        self.camp = m.camp_initial();
+        self.unite_sel = None;
+        self.heure = self.partie.heure_debut;
+        self.set_difficulte(difficulte);
+        if scenario_id == "aleatoire" {
+            if let Some(s) = &mut self.societe {
+                let n = s.catalogue.scenarios.len().max(1);
+                s.scenario_idx = (self.graine as usize) % n;
+                let preset = s.scenario().preset_parcours.clone();
+                self.charger_parcours_preset(&preset);
+            }
+        } else {
+            self.set_scenario(scenario_id);
+        }
+        self.manif_reinitialiser();
+        self.manif_en_cours = self.partie.phase == PhasePartie::EnCours;
+    }
+    pub fn mode_jeu(&self) -> String {
+        self.partie.mode.id().to_string()
+    }
+    pub fn phase_partie(&self) -> String {
+        self.partie.phase.id().to_string()
+    }
+    pub fn avancer_duel(&mut self) -> String {
+        let camp = self.partie.avancer_duel();
+        self.camp = camp;
+        self.manif_en_cours = self.partie.phase == PhasePartie::EnCours;
+        if let Some(ed) = &mut self.editeur {
+            // En préparation Police, on masque le ruban de parcours secret des Manifestants.
+            if self.partie.phase == PhasePartie::PrepPolice {
+                ed.set_outil(Outil::Explorer);
+            }
+            ed.sale_calque = true;
+        }
+        self.partie.phase.id().to_string()
+    }
+    pub fn temps_restant_s(&self) -> u32 {
+        self.partie.temps_restant_s(self.tick())
+    }
+    pub fn progression_temps_pct(&self) -> f32 {
+        self.partie.progression_pct(self.tick())
+    }
+    pub fn partie_terminee(&self) -> bool {
+        self.partie.phase == PhasePartie::Terminee
+    }
+    pub fn terminer_partie(&mut self) {
+        self.partie.terminer_manuellement();
+        self.manif_en_cours = false;
+    }
+    pub fn reprendre_libre(&mut self) {
+        self.partie.phase = PhasePartie::EnCours;
+        self.partie.horloge_liee = false;
+        self.manif_en_cours = true;
+    }
+    pub fn bilan_verdict(&self) -> String {
+        self.societe
+            .as_ref()
+            .map_or("Partie terminée", |s| self.partie.verdict(&s.stats))
+            .to_string()
+    }
+    pub fn bilan_motif(&self) -> String {
+        self.partie.motif_fin.to_string()
+    }
+    pub fn set_camera_auto(&mut self, actif: bool) {
+        self.partie.camera_auto = actif;
+    }
+    pub fn camera_auto(&self) -> bool {
+        self.partie.camera_auto
     }
 
     // ------------------------------------------------------------ mesures
