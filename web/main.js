@@ -300,6 +300,106 @@ async function demarrer() {
   majObjectifs();
   majUiTactique();
 
+  // ---- Modes de jeu, Menu d'accueil, Duel même écran & Bilan (étape 8)
+  const formatChrono = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+  let bilanAffiche = false;
+  const afficherBilan = () => {
+    bilanAffiche = true;
+    $('bilan-verdict').textContent = jeu.bilan_verdict();
+    $('bilan-motif').textContent = jeu.bilan_motif();
+    $('b-score-m').textContent = `${Math.round(jeu.societe_score_manif())} / 100`;
+    $('b-score-p').textContent = `${Math.round(jeu.societe_score_police())} / 100`;
+    const op = Math.round(jeu.societe_opinion());
+    $('b-opinion').textContent = (op > 0 ? '+' : '') + op;
+    $('b-tension').textContent = `${Math.round(jeu.societe_tension())} / 100`;
+    $('b-avancee').textContent = `${Math.round(jeu.manif_avancee_pct())} %`;
+    $('b-foule').textContent = `${jeu.manif_arrives()} / ${jeu.manif_disperses()}`;
+    $('b-obj-m').textContent = `${jeu.societe_objectif_manif_ok() ? '✅' : '❌'} Manifestants : ${jeu.scenario_objectif_manif()}`;
+    $('b-obj-p').textContent = `${jeu.societe_objectif_police_ok() ? '✅' : '❌'} Police : ${jeu.scenario_objectif_police()}`;
+    const unes = $('bilan-unes');
+    unes.textContent = '';
+    for (let i = 0; i < jeu.nb_medias(); i++) {
+      const card = document.createElement('div');
+      card.className = 'carte-une';
+      const st = document.createElement('strong');
+      st.textContent = jeu.media_nom(i);
+      const tx = document.createElement('span');
+      tx.textContent = `« ${jeu.media_une(i)} »`;
+      card.append(st, tx);
+      unes.appendChild(card);
+    }
+    $('ecran-bilan').hidden = false;
+  };
+  const majPhaseDuel = () => {
+    const ph = jeu.phase_partie();
+    const duel = jeu.mode_jeu() === 'duel';
+    $('voile-duel').hidden = ph !== 'passation_police';
+    $('bandeau-duel').hidden = !(ph === 'prep_manif' || ph === 'prep_police');
+    $('barre-duel').hidden = !(duel && ph === 'en_cours');
+    if (ph === 'prep_manif') {
+      $('duel-titre').textContent = '✊ Préparation secrète — Manifestants';
+      $('duel-consigne').textContent = 'Tracez votre itinéraire puis passez l\'écran à la Police.';
+      $('btn-duel-suivant').textContent = 'Valider le parcours →';
+    } else if (ph === 'prep_police') {
+      $('duel-titre').textContent = '🛡 Préparation secrète — Forces de l\'ordre';
+      $('duel-consigne').textContent = 'Choisissez votre doctrine et placez vos premiers barrages.';
+      $('btn-duel-suivant').textContent = 'Lancer le Duel !';
+    }
+  };
+  const lancerDepuisMenu = () => {
+    const mMode = $('menu-mode').value;
+    const mDuree = $('menu-duree').value;
+    const mDiff = $('menu-diff').value;
+    const mScen = $('menu-scenario').value;
+    const mGraine = (parseInt($('menu-graine').value || '1', 10) || 1) >>> 0;
+    const mMetro = $('menu-metro').checked;
+    const mLeurre = $('menu-leurre').checked;
+    $('opt-metro').checked = mMetro;
+    $('opt-fausse-piste').checked = mLeurre;
+    $('btn-metro').disabled = !mMetro;
+    $('btn-fausse-piste').disabled = !mLeurre;
+    jeu.set_option_metro(mMetro);
+    jeu.set_option_fausses_pistes(mLeurre);
+    jeu.lancer_partie(mMode, mDuree, mDiff, mScen, mGraine);
+    $('choix-camp').value = jeu.camp();
+    $('actions-police').hidden = jeu.camp() !== 'police';
+    $('choix-difficulte').value = mDiff;
+    $('cam-auto').checked = jeu.camera_auto();
+    $('menu-accueil').hidden = true;
+    $('ecran-bilan').hidden = true;
+    bilanAffiche = false;
+    majObjectifs();
+    majUiTactique();
+    majPhaseDuel();
+  };
+  $('btn-menu').addEventListener('click', () => { $('menu-accueil').hidden = false; });
+  $('btn-fermer-menu').addEventListener('click', () => { $('menu-accueil').hidden = true; });
+  $('btn-lancer-partie').addEventListener('click', lancerDepuisMenu);
+  $('btn-bilan').addEventListener('click', () => { jeu.terminer_partie(); afficherBilan(); });
+  $('btn-bilan-rejouer').addEventListener('click', lancerDepuisMenu);
+  $('btn-bilan-menu').addEventListener('click', () => { $('ecran-bilan').hidden = true; $('menu-accueil').hidden = false; });
+  $('btn-bilan-libre').addEventListener('click', () => { $('ecran-bilan').hidden = true; bilanAffiche = false; jeu.reprendre_libre(); });
+  $('btn-duel-suivant').addEventListener('click', () => { jeu.avancer_duel(); majPhaseDuel(); majObjectifs(); });
+  $('btn-duel-pret').addEventListener('click', () => { jeu.avancer_duel(); majPhaseDuel(); majObjectifs(); });
+  $('duel-manif-parcours').addEventListener('click', () => { jeu.set_outil('parcours'); majUiTactique(); });
+  $('duel-manif-metro').addEventListener('click', () => {
+    const n = jeu.metro_renfort_cible();
+    $('retour-action').textContent = n > 0 ? `+${n} renforts métro (J1)` : 'Station fermée ou en recharge.';
+  });
+  $('duel-manif-leurre').addEventListener('click', () => {
+    const ok = jeu.declencher_fausse_piste_cible();
+    $('retour-action').textContent = ok ? '🎭 Fausse piste posée (J1)' : 'Recharge fausse piste.';
+  });
+  $('duel-pol-barrage').addEventListener('click', () => { jeu.deployer_barrage_cible(); });
+  $('duel-pol-reserve').addEventListener('click', () => { jeu.engager_reserve_cible(); });
+  $('duel-pol-metro').addEventListener('click', () => {
+    $('retour-action').textContent = jeu.metro_basculer_cible() || 'Aucune station proche.';
+  });
+  $('cam-auto').addEventListener('change', (e) => jeu.set_camera_auto(e.target.checked));
+  if (mode === 'carte' && params.get('menu') === '1') {
+    $('menu-accueil').hidden = false;
+  }
+
   // ---- Heure
   const curseur = $('heure');
   const majHeure = () => { $('heure-texte').textContent = formatHeure(jeu.heure()); };
@@ -374,6 +474,9 @@ async function demarrer() {
       $('m-sim').textContent = stats.simMoy.toFixed(2) + ' ms';
       $('m-tick').textContent = jeu.tick();
       if (mode === 'carte') {
+        $('chrono-partie').textContent = formatChrono(jeu.temps_restant_s());
+        $('cam-auto').checked = jeu.camera_auto();
+        if (jeu.partie_terminee() && !bilanAffiche) afficherBilan();
         $('c-marche').textContent = jeu.manif_en_marche().toLocaleString('fr-FR');
         $('c-ralenti').textContent = (jeu.manif_ralentis() + jeu.manif_nasse()).toLocaleString('fr-FR');
         $('c-etire').textContent = formatDist(jeu.manif_etirement_m());
@@ -405,7 +508,7 @@ async function demarrer() {
           $('ev-chrono').textContent = `(${jeu.evenement_secondes()} s)`;
         }
       }
-      if ($('heure-auto').checked) { curseur.value = String(jeu.heure()); majHeure(); }
+      if ($('heure-auto').checked || mode === 'carte') { curseur.value = String(jeu.heure()); majHeure(); }
       stats.images = 0; stats.sim = 0; stats.rendu = 0; stats.debut = t;
     }
     requestAnimationFrame(image);

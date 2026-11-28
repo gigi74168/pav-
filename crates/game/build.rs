@@ -20,9 +20,11 @@ fn main() {
     let chemin = racine.join("parties.ron");
     println!("cargo:rerun-if-changed={}", chemin.display());
     let texte = std::fs::read_to_string(&chemin).expect("lecture de data/parties.ron");
-    if let Err(e) = pave_data::Parties::depuis_ron(&texte) {
-        panic!("\n\nErreur dans les données du jeu : {e}\n\n");
-    }
+    let parties = match pave_data::Parties::depuis_ron(&texte) {
+        Ok(p) => p,
+        Err(e) => panic!("\n\nErreur dans les données du jeu : {e}\n\n"),
+    };
+    std::fs::write(out.join("parties.bin"), parties.en_binaire()).unwrap();
 
     let chemin = racine.join("mobilier.ron");
     println!("cargo:rerun-if-changed={}", chemin.display());

@@ -12,10 +12,10 @@ pub mod mobilier;
 pub mod police;
 pub mod societe;
 
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
 /// Une durée de partie proposée dans le menu (fichier `data/parties.ron`).
-#[derive(Debug, Clone, Deserialize, PartialEq)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct DureePartie {
     pub id: String,
     pub nom: String,
@@ -27,7 +27,7 @@ pub struct DureePartie {
     pub heure_fin: String,
 }
 
-#[derive(Debug, Clone, Deserialize, PartialEq)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct Parties {
     pub durees: Vec<DureePartie>,
     pub defaut: String,
@@ -74,6 +74,22 @@ impl Parties {
             ron::from_str(texte).map_err(|e| ErreurDonnees(format!("parties.ron : {e}")))?;
         p.valider()?;
         Ok(p)
+    }
+
+    pub fn depuis_binaire(b: &[u8]) -> Result<Self, ErreurDonnees> {
+        postcard::from_bytes(b).map_err(|e| ErreurDonnees(format!("parties illisibles : {e}")))
+    }
+
+    pub fn en_binaire(&self) -> Vec<u8> {
+        postcard::to_allocvec(self).expect("sérialisation parties")
+    }
+
+    pub fn par_id(&self, id: &str) -> &DureePartie {
+        self.durees
+            .iter()
+            .find(|d| d.id == id)
+            .or_else(|| self.durees.iter().find(|d| d.id == self.defaut))
+            .unwrap_or(&self.durees[0])
     }
 
     pub fn valider(&self) -> Result<(), ErreurDonnees> {
