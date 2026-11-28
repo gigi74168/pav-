@@ -37,20 +37,22 @@ impl Lumiere {
         let soleil = [az.cos() * ce, -az.sin() * ce, se];
         let nuit = lisse(19.6, 21.2, heure).max(lisse(7.0, 5.8, heure));
         let couchant = 1.0 - lisse(0.08, 0.58, elev);
-        let jour_soleil = mix3([1.06, 0.99, 0.88], [1.08, 0.68, 0.40], couchant);
-        let couleur_soleil = mix3(jour_soleil, [0.12, 0.16, 0.30], nuit);
+        // Intensités linéaires (l'éclairage est calculé en espace linéaire puis tonemappé).
+        let jour_soleil = mix3([1.95, 1.80, 1.58], [1.95, 1.15, 0.55], couchant);
+        let couleur_soleil = mix3(jour_soleil, [0.10, 0.13, 0.24], nuit);
         let ambiant = mix3(
-            mix3([0.46, 0.54, 0.66], [0.48, 0.44, 0.56], couchant),
-            [0.16, 0.20, 0.34],
+            mix3([0.50, 0.58, 0.74], [0.42, 0.36, 0.48], couchant),
+            [0.07, 0.09, 0.17],
             nuit,
         );
+        // Couleurs d'écran (sRGB) : brume d'horizon et ombres portées.
         let brume = mix3(
-            mix3([0.78, 0.85, 0.92], [0.94, 0.76, 0.62], couchant),
-            [0.06, 0.09, 0.18],
+            mix3([0.72, 0.80, 0.89], [0.93, 0.72, 0.58], couchant),
+            [0.05, 0.07, 0.14],
             nuit,
         );
         let ombre = mix3(
-            mix3([0.62, 0.66, 0.78], [0.58, 0.56, 0.70], couchant),
+            mix3([0.56, 0.61, 0.74], [0.54, 0.50, 0.66], couchant),
             [1.0, 1.0, 1.0],
             nuit,
         );

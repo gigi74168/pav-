@@ -11,6 +11,19 @@ export class AudioProcedural {
     this.pas = 0;
     this.timer = null;
     this.bruitBuf = null;
+    this.volume = 0.7;
+  }
+
+  /** Volume général (0 à 1). */
+  setVolume(v) {
+    this.volume = Math.max(0, Math.min(1, v));
+    if (this.master) this.master.gain.value = 0.32 * this.volume;
+  }
+
+  /** Active ou coupe la musique explicitement. */
+  activer(on) {
+    if (!!on !== this.actif) this.basculer();
+    return this.actif;
   }
 
   _init() {
@@ -19,7 +32,7 @@ export class AudioProcedural {
     if (!AC) return;
     this.ctx = new AC();
     this.master = this.ctx.createGain();
-    this.master.gain.value = 0.22;
+    this.master.gain.value = 0.32 * this.volume;
     this.master.connect(this.ctx.destination);
     if (this.ctx.createMediaStreamDestination) {
       this.destStream = this.ctx.createMediaStreamDestination();

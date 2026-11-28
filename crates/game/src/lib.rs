@@ -59,6 +59,19 @@ const COULEUR_DISPERSE: u32 = rgba(120, 174, 212, 255);
 /// Au plus 5 ticks rattrapés par image (× vitesse) : évite la « spirale de la mort ».
 const MAX_TICKS_PAR_IMAGE: u32 = 5;
 
+/// Range le cap de marche dans l'octet alpha de la couleur (0 : immobile, 1..=254 : angle),
+/// pour orienter et animer les figurines. Purement visuel : la simulation n'en dépend pas.
+fn avec_cap(col: u32, dx: f32, dy: f32) -> u32 {
+    let cap = if dx * dx + dy * dy < 1.0e-4 {
+        0
+    } else {
+        let t = dy.atan2(dx) / core::f32::consts::TAU;
+        let t = if t < 0.0 { t + 1.0 } else { t };
+        1 + ((t * 254.0) as u32).min(253)
+    };
+    (col & 0x00ff_ffff) | (cap << 24)
+}
+
 struct Etiquette {
     nom: String,
     pos: [f32; 3],
@@ -348,7 +361,8 @@ impl Game {
             self.renderer.set_agents(c.len(), |i| {
                 let x = c.px[i] + (c.x[i] - c.px[i]) * alpha;
                 let y = c.py[i] + (c.y[i] - c.py[i]) * alpha;
-                (x, y, COULEURS[c.group[i] as usize & 3])
+                let col = COULEURS[c.group[i] as usize & 3];
+                (x, y, avec_cap(col, c.x[i] - c.px[i], c.y[i] - c.py[i]))
             });
         } else if let Some(m) = &mut self.manif {
             let (ia_police, ia_manif) = match self.partie.mode {
@@ -519,7 +533,7 @@ impl Game {
                     EtatAgent::Disperse => COULEUR_DISPERSE,
                     _ => pal[m.groupe[i] as usize & 3],
                 };
-                (x, y, col)
+                (x, y, avec_cap(col, m.x[i] - m.px[i], m.y[i] - m.py[i]))
             });
         }
         let t1 = maintenant(&self.perf);
@@ -1359,6 +1373,9 @@ impl Game {
     }
     pub fn qualite(&self) -> String {
         self.renderer.qualite().id().to_string()
+    }
+    pub fn set_ombres(&mut self, actif: bool) {
+        self.renderer.set_ombres(actif);
     }
     pub fn set_daltonien(&mut self, actif: bool) {
         self.daltonien = actif;

@@ -454,25 +454,25 @@ fn gabarit_immeuble() -> (Vec<f32>, Vec<u16>) {
         push_boite_imm(
             &mut v,
             &mut idx,
-            cx - 0.10,
-            cx + 0.10,
-            -0.22,
-            0.22,
+            cx - 0.045,
+            cx + 0.045,
+            -0.15,
+            0.15,
             1.0,
-            4.5,
-            6.4,
+            4.2,
+            5.9,
             16.0,
         );
         push_boite_imm(
             &mut v,
             &mut idx,
-            cx - 0.06,
-            cx + 0.06,
-            -0.08,
-            0.08,
+            cx - 0.025,
+            cx + 0.025,
+            -0.09,
+            0.09,
             1.0,
+            5.9,
             6.4,
-            7.2,
             16.0,
         );
     }
@@ -534,12 +534,20 @@ fn gabarit_arbre() -> (Vec<f32>, Vec<u16>) {
     (v, idx)
 }
 
-/// Figurine 3D d'un manifestant (jambes animées, torse coloré, tête, pancarte optionnelle).
-/// Format sommet : `[x, y, z, part, nx, ny, nz]`.
-fn gabarit_agent() -> (Vec<f32>, Vec<u16>) {
-    let mut v = Vec::with_capacity(900);
-    let mut idx = Vec::with_capacity(240);
-    let mut boite = |x0: f32, x1: f32, y0: f32, y1: f32, z0: f32, z1: f32, part: f32| {
+/// Figurine 3D d'un manifestant : jambes, bassin, torse, bras articulés, tête, puis
+/// accessoires (pancarte, drapeau, chaussures, mains, cheveux/bonnet, sac à dos).
+/// Avant = +x, gauche = +y. Format sommet : `[x, y, z, part, nx, ny, nz]`.
+/// Parts : 0/1 jambes, 2 torse, 3 tête, 4 pancarte, 5/6 bras, 7 cheveux, 8 sac,
+/// 9 drapeau (mât), 10 bassin, 11/12 chaussures, 13/14 mains, 15 drapeau (tissu), 16 col.
+fn gabarit_agent() -> (Vec<f32>, Vec<u16>, i32) {
+    let mut v: Vec<f32> = Vec::with_capacity(2400);
+    let mut idx: Vec<u16> = Vec::with_capacity(1400);
+    let boite = |v: &mut Vec<f32>,
+                 idx: &mut Vec<u16>,
+                 (x0, x1): (f32, f32),
+                 (y0, y1): (f32, f32),
+                 (z0, z1): (f32, f32),
+                 part: f32| {
         let faces: [([f32; 3], [[f32; 3]; 4]); 5] = [
             (
                 [0.0, -1.0, 0.0],
@@ -570,17 +578,36 @@ fn gabarit_agent() -> (Vec<f32>, Vec<u16>) {
             idx.extend_from_slice(&[b, b + 1, b + 2, b, b + 2, b + 3]);
         }
     };
-    // Jambe gauche (0) et jambe droite (1)
-    boite(-0.24, -0.04, -0.14, 0.14, 0.0, 0.88, 0.0);
-    boite(0.04, 0.24, -0.14, 0.14, 0.0, 0.88, 1.0);
-    // Torse / veste + épaules (2)
-    boite(-0.34, 0.34, -0.20, 0.20, 0.88, 1.72, 2.0);
-    // Tête (3)
-    boite(-0.20, 0.20, -0.20, 0.20, 1.72, 2.16, 3.0);
-    // Pancarte brandie (4) : manche + panneau
-    boite(0.28, 0.36, -0.04, 0.04, 1.45, 2.65, 4.0);
-    boite(-0.18, 0.82, -0.06, 0.06, 2.45, 3.10, 4.0);
-    (v, idx)
+    let (v_, i_) = (&mut v, &mut idx);
+    // --- Cœur (toujours dessiné)
+    boite(v_, i_, (-0.09, 0.09), (0.03, 0.17), (0.08, 0.90), 0.0); // jambe gauche
+    boite(v_, i_, (-0.09, 0.09), (-0.17, -0.03), (0.08, 0.90), 1.0); // jambe droite
+    boite(v_, i_, (-0.11, 0.11), (-0.19, 0.19), (0.84, 1.02), 10.0); // bassin
+    boite(v_, i_, (-0.13, 0.13), (-0.22, 0.22), (1.00, 1.50), 2.0); // torse
+    boite(v_, i_, (-0.10, 0.08), (0.23, 0.33), (0.92, 1.48), 5.0); // bras gauche
+    boite(v_, i_, (-0.10, 0.08), (-0.33, -0.23), (0.92, 1.48), 6.0); // bras droit
+    boite(v_, i_, (-0.11, 0.11), (-0.10, 0.10), (1.54, 1.80), 3.0); // tête
+    // Pancarte : manche + panneau double face (au-dessus de la tête, face à l'avant)
+    boite(v_, i_, (0.30, 0.35), (-0.03, 0.03), (1.40, 2.40), 4.0);
+    boite(v_, i_, (0.28, 0.37), (-0.46, 0.46), (2.12, 2.74), 4.0);
+    // Drapeau : mât tenu à bout de bras + tissu (ondule dans le shader)
+    boite(v_, i_, (0.48, 0.52), (-0.30, -0.26), (0.70, 3.25), 9.0);
+    let coeur = idx.len() as i32;
+    let (v_, i_) = (&mut v, &mut idx);
+    // Tissu du drapeau en bandes (pour pouvoir onduler)
+    for k in 0..4 {
+        let x0 = 0.48 - k as f32 * 0.22;
+        boite(v_, i_, (x0 - 0.22, x0), (-0.29, -0.27), (2.55, 3.20), 15.0);
+    }
+    // --- Détails (proches seulement)
+    boite(v_, i_, (-0.10, 0.17), (0.04, 0.16), (0.0, 0.10), 11.0); // chaussure gauche
+    boite(v_, i_, (-0.10, 0.17), (-0.16, -0.04), (0.0, 0.10), 12.0); // chaussure droite
+    boite(v_, i_, (-0.06, 0.07), (0.24, 0.32), (0.80, 0.93), 13.0); // main gauche
+    boite(v_, i_, (-0.06, 0.07), (-0.32, -0.24), (0.80, 0.93), 14.0); // main droite
+    boite(v_, i_, (-0.13, 0.08), (-0.12, 0.12), (1.70, 1.86), 7.0); // cheveux / bonnet
+    boite(v_, i_, (-0.30, -0.13), (-0.16, 0.16), (1.06, 1.44), 8.0); // sac à dos
+    boite(v_, i_, (-0.08, 0.08), (-0.07, 0.07), (1.48, 1.56), 16.0); // cou / écharpe
+    (v, idx, coeur)
 }
 
 struct Immeubles {
@@ -622,6 +649,7 @@ struct Agents {
     data: Vec<u32>,
     count: usize,
     n_idx: i32,
+    n_idx_coeur: i32,
 }
 
 struct Programmes {
@@ -696,6 +724,7 @@ pub struct Renderer {
     largeur: u32,
     hauteur: u32,
     qualite: Qualite,
+    ombres: bool,
     pub stats: Stats,
 }
 
@@ -837,7 +866,7 @@ impl Renderer {
         };
 
         // Agents : figurines 3D instanciées (jambes animées, torse, tête, pancarte).
-        let (fv, fi) = gabarit_agent();
+        let (fv, fi, coeur) = gabarit_agent();
         let fig_v = tampon(&gl, Gl::ARRAY_BUFFER, octets(&fv), Gl::STATIC_DRAW)?;
         let fig_i = tampon(&gl, Gl::ELEMENT_ARRAY_BUFFER, octets(&fi), Gl::STATIC_DRAW)?;
         let vao = gl
@@ -888,6 +917,7 @@ impl Renderer {
                 data: vec![0; cap * 3],
                 count: 0,
                 n_idx: fi.len() as i32,
+                n_idx_coeur: coeur,
             },
             u_rayon,
             tuiles: Vec::new(),
@@ -899,12 +929,18 @@ impl Renderer {
             largeur: canvas.width(),
             hauteur: canvas.height(),
             qualite: Qualite::Eleve,
+            ombres: true,
             stats: Stats::default(),
         })
     }
 
     pub fn set_qualite(&mut self, q: Qualite) {
         self.qualite = q;
+    }
+
+    /// Active ou coupe les ombres portées (réglage joueur, indépendant de la qualité).
+    pub fn set_ombres(&mut self, actif: bool) {
+        self.ombres = actif;
     }
 
     pub fn qualite(&self) -> Qualite {
@@ -1152,7 +1188,7 @@ impl Renderer {
         }
 
         // 2. Ombres portées (pochoir : désactivées en qualité Bas pour les appareils faibles).
-        if lum.nuit < 0.97 && self.qualite != Qualite::Bas {
+        if lum.nuit < 0.97 && self.qualite != Qualite::Bas && self.ombres {
             gl.enable(Gl::STENCIL_TEST);
             gl.stencil_func(Gl::EQUAL, 0, 0xff);
             gl.stencil_op(Gl::KEEP, Gl::KEEP, Gl::INCR);
@@ -1323,9 +1359,15 @@ impl Renderer {
                 let vue = js_sys::Uint32Array::view(&ag.data[..ag.count * 3]);
                 gl.buffer_sub_data_with_i32_and_array_buffer_view(Gl::ARRAY_BUFFER, 0, &vue);
             }
+            // LOD : de loin, les accessoires fins (mains, chaussures, cheveux, sac) sont invisibles.
+            let n_idx = if rayon_agent > 2.2 || self.qualite == Qualite::Bas {
+                ag.n_idx_coeur
+            } else {
+                ag.n_idx
+            };
             gl.draw_elements_instanced_with_i32(
                 Gl::TRIANGLES,
-                ag.n_idx,
+                n_idx,
                 Gl::UNSIGNED_SHORT,
                 0,
                 ag.count as i32,
