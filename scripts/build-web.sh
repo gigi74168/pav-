@@ -23,11 +23,12 @@ echo "▶ Optimisation wasm-opt -O3"
   --enable-nontrapping-float-to-int --enable-reference-types --enable-multivalue \
   "$DIST/pkg/pave_game_bg.wasm" -o "$DIST/pkg/pave_game_bg.wasm"
 
-cp web/* "$DIST/"
+cp -r web/* "$DIST/"
 
 # Service worker : version = hash du contenu, liste des fichiers à mettre en cache.
 VERSION="$(cd "$DIST" && find . -type f ! -name sw.js | sort | xargs cat | sha256sum | cut -c1-12)"
-FICHIERS="$(cd "$DIST" && find . -type f ! -name sw.js | sort | sed 's|^\./||' \
+# Les captures d'écran (fiche d'installation Android) ne sont pas mises en cache hors ligne.
+FICHIERS="$(cd "$DIST" && find . -type f ! -name sw.js ! -path './captures/*' | sort | sed 's|^\./||' \
   | python3 -c 'import json,sys; print(json.dumps(["./"] + [l.strip() for l in sys.stdin if l.strip()]))')"
 python3 - "$DIST/sw.js" "$VERSION" "$FICHIERS" <<'PY'
 import sys

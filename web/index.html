@@ -2,13 +2,21 @@
 <html lang="fr">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1, user-scalable=no">
 <title>Pavé — Stratégie de manifestation à Paris</title>
-<meta name="description" content="Pavé — jeu de stratégie et simulation de manifestation dans un mini-Paris haussmannien en 3D.">
-<meta name="theme-color" content="#141923">
+<meta name="description" content="Pavé — jeu de stratégie et simulation de manifestation dans un mini-Paris haussmannien en 3D. Jouable dans le navigateur, installable sur iPhone et Android.">
+<meta name="theme-color" content="#0e131b">
+<meta name="color-scheme" content="dark">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Pavé">
+<meta name="application-name" content="Pavé">
+<meta name="format-detection" content="telephone=no">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icone.svg" type="image/svg+xml">
-<link rel="apple-touch-icon" href="icone-192.png">
+<link rel="icon" href="icone-192.png" type="image/png" sizes="192x192">
+<link rel="apple-touch-icon" href="apple-touch-icon.png" sizes="180x180">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,700;9..144,800&family=JetBrains+Mono:wght@500;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -338,6 +346,7 @@
       <button type="button" class="item-menu" id="btn-titre-reglages"><span>Réglages</span><small>Graphismes, son, interface</small></button>
       <button type="button" class="item-menu" id="btn-titre-aide"><span>Comment jouer</span><small>Les règles en 1 minute</small></button>
       <button type="button" class="item-menu" id="btn-titre-explorer"><span>Explorer Paris</span><small>Balade libre, sans partie</small></button>
+      <button type="button" class="item-menu installer" id="btn-titre-installer" hidden><span>📲 Installer l'appli</span><small>Sur l'écran d'accueil, plein écran, hors connexion</small></button>
     </nav>
     <p class="titre-pied discret"><span id="titre-version"></span> · Jeu libre MIT/Apache · <a href="?mode=banc">Banc d'essai</a></p>
   </div>
@@ -578,6 +587,38 @@
     <footer class="panneau-pied">
       <button type="button" id="btn-tuto-plus-tard" class="btn-fantome">Plus tard</button>
       <span class="discret">Toujours disponible depuis le menu.</span>
+    </footer>
+  </div>
+</div>
+
+<!-- Installer l'appli (iPhone / Android / ordinateur) -->
+<div id="ecran-installer" class="ecran voile carte-seul" hidden>
+  <div class="panneau-menu" role="dialog" aria-labelledby="installer-titre">
+    <header class="panneau-entete">
+      <div>
+        <p class="surtitre">Appli</p>
+        <h2 id="installer-titre">Installe Pavé sur ton écran d'accueil</h2>
+        <p class="discret">Icône sur l'écran d'accueil, plein écran sans barre de navigateur, et jouable hors connexion. Gratuit, sans store, moins de 1 Mo.</p>
+      </div>
+    </header>
+    <div class="panneau-corps">
+      <ol class="etapes-install" id="install-ios" hidden>
+        <li><b>1</b><span>Ouvre ce jeu dans <strong>Safari</strong> (pas dans une autre appli).</span></li>
+        <li><b>2</b><span>Touche le bouton <strong>Partager</strong> <span class="ico-partage" aria-hidden="true">⬆︎</span> en bas de l'écran (ou en haut sur iPad).</span></li>
+        <li><b>3</b><span>Fais défiler et choisis <strong>« Sur l'écran d'accueil »</strong>, puis <strong>Ajouter</strong>.</span></li>
+      </ol>
+      <ol class="etapes-install" id="install-android" hidden>
+        <li><b>1</b><span>Ouvre le menu <strong>⋮</strong> de Chrome (en haut à droite).</span></li>
+        <li><b>2</b><span>Choisis <strong>« Installer l'application »</strong> ou <strong>« Ajouter à l'écran d'accueil »</strong>.</span></li>
+      </ol>
+      <ol class="etapes-install" id="install-pc" hidden>
+        <li><b>1</b><span>Dans Chrome ou Edge, clique l'icône <strong>Installer</strong> ⊕ à droite de la barre d'adresse.</span></li>
+        <li><b>2</b><span>Sur téléphone, ouvre simplement ce lien et suis les mêmes étapes depuis le navigateur.</span></li>
+      </ol>
+    </div>
+    <footer class="panneau-pied">
+      <button type="button" id="btn-installer-fermer" class="btn-fantome">Fermer</button>
+      <button type="button" id="btn-installer-go" class="btn-primaire" hidden>Installer maintenant</button>
     </footer>
   </div>
 </div>

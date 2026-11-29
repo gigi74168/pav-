@@ -20,6 +20,15 @@ self.addEventListener('activate', (e) => {
 self.addEventListener('fetch', (e) => {
   if (e.request.method !== 'GET') return;
   const url = new URL(e.request.url);
+  // Polices Google : servies depuis le cache puis rafraîchies (le jeu reste joli hors connexion).
+  if (url.hostname === 'fonts.googleapis.com' || url.hostname === 'fonts.gstatic.com') {
+    e.respondWith(caches.open('polices-pave').then(async (c) => {
+      const r = await c.match(e.request);
+      const reseau = fetch(e.request).then((rep) => { if (rep.ok || rep.type === 'opaque') c.put(e.request, rep.clone()); return rep; }).catch(() => r);
+      return r || reseau;
+    }));
+    return;
+  }
   if (url.origin !== location.origin) return;
   e.respondWith(
     caches.match(e.request, { ignoreSearch: true }).then((r) => r || fetch(e.request))

@@ -1,17 +1,31 @@
 {
-  "name": "Pavé",
+  "id": "./",
+  "name": "Pavé — Manif à Paris",
   "short_name": "Pavé",
-  "description": "Jeu de stratégie de manifestation dans un Paris stylisé.",
+  "description": "Jeu de stratégie de manifestation dans un Paris haussmannien en 3D. Trace le parcours, mène le cortège, gagne l'opinion.",
   "lang": "fr",
-  "start_url": "./",
+  "dir": "ltr",
+  "start_url": "./?source=appli",
   "scope": "./",
-  "display": "standalone",
+  "display": "fullscreen",
+  "display_override": ["fullscreen", "standalone"],
   "orientation": "any",
-  "background_color": "#ede6d4",
-  "theme_color": "#2f3a4a",
+  "background_color": "#0e131b",
+  "theme_color": "#0e131b",
+  "categories": ["games", "strategy", "simulation"],
   "icons": [
-    { "src": "icone.svg", "sizes": "any", "type": "image/svg+xml" },
-    { "src": "icone-192.png", "sizes": "192x192", "type": "image/png" },
-    { "src": "icone-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+    { "src": "icone.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" },
+    { "src": "icone-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icone-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icone-maskable-192.png", "sizes": "192x192", "type": "image/png", "purpose": "maskable" },
+    { "src": "icone-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "screenshots": [
+    { "src": "captures/large.jpg", "sizes": "1280x720", "type": "image/jpeg", "form_factor": "wide", "label": "Le cortège place de la République" },
+    { "src": "captures/telephone.jpg", "sizes": "780x1688", "type": "image/jpeg", "form_factor": "narrow", "label": "Pavé sur téléphone" }
+  ],
+  "shortcuts": [
+    { "name": "Nouvelle partie", "short_name": "Jouer", "url": "./?jouer=1", "icons": [{ "src": "icone-192.png", "sizes": "192x192" }] },
+    { "name": "Tutoriel express", "short_name": "Tutoriel", "url": "./?tuto=express", "icons": [{ "src": "icone-192.png", "sizes": "192x192" }] }
   ]
 }

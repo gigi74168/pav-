@@ -3,6 +3,7 @@
 import { AudioProcedural } from './audio.js';
 import { exporterVideo, telechargerOuPartager } from './export.js';
 import { Tutoriel } from './tutoriel.js';
+import { estMobile, initialiserInstallation, vibrer, VerrouEcran } from './appli.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -388,7 +389,7 @@ async function demarrer() {
     }
   };
   // ---- Écrans de menu : titre → (réglages) → préparation → briefing → partie ; pause en jeu.
-  const ECRANS = ['ecran-titre', 'ecran-reglages', 'ecran-preparation', 'ecran-briefing', 'ecran-aide', 'ecran-tuto-choix', 'menu-pause'];
+  const ECRANS = ['ecran-titre', 'ecran-reglages', 'ecran-preparation', 'ecran-briefing', 'ecran-aide', 'ecran-tuto-choix', 'ecran-installer', 'menu-pause'];
   let pileEcrans = [];
   let enPartie = false;
   let pauseAvantMenu = false;
@@ -724,7 +725,8 @@ async function demarrer() {
   const sauverReglages = () => ecrireStockage('pave_reglages', JSON.stringify(reglages));
 
   const NIVEAUX_Q = ['bas', 'moyen', 'eleve'];
-  let idxQ = 2;
+  // Sur téléphone, la qualité automatique démarre en « moyen » puis monte si l'appareil suit.
+  let idxQ = estMobile() ? 1 : 2;
   let fenetresBasses = 0;
   let fenetresHautes = 0;
   let echelleQualite = 1.0;
@@ -830,6 +832,27 @@ async function demarrer() {
   curseur.value = String(jeu.heure());
   majHeure();
 
+  // ---- Appli mobile : installation, pause automatique, écran allumé, vibrations.
+  initialiserInstallation({
+    $,
+    ouvrirEcran: (id) => afficherEcran(id, true),
+    fermerEcran,
+    annoncer: (m) => afficherRetour(m),
+  });
+  const verrou = new VerrouEcran();
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') {
+      // On quitte l'appli (appel, autre appli…) : la partie se met en pause toute seule.
+      if (enPartie && pileEcrans.length === 0 && $('ecran-bilan').hidden && jeu.manif_en_cours()) ouvrirPause();
+      audio.ctx?.suspend?.();
+    } else {
+      if (audio.actif) audio.ctx?.resume?.();
+    }
+  });
+  ['btn-metro', 'btn-fausse-piste', 'btn-ordre-police', 'btn-reserve', 'btn-manif-toggle', 'btn-brief-go',
+    'btn-lancer-partie', 'duel-manif-metro', 'duel-manif-leurre', 'duel-pol-barrage', 'duel-pol-reserve']
+    .forEach((id) => $(id)?.addEventListener('click', () => vibrer(14)));
+
   // ---- Premier écran : réglages au tout premier lancement, sinon menu titre.
   const replayUrl = params.get('replay');
   if (mode === 'carte' && replayUrl) {
@@ -839,8 +862,15 @@ async function demarrer() {
     curseur.value = String(jeu.heure());
     majHeure();
     jeu.aller_au_lieu('republique', 900);
-    if (premierLancement) ouvrirReglages(true);
-    else afficherEcran('ecran-titre');
+    const tutoUrl = params.get('tuto');
+    if (tutoUrl === 'express' || tutoUrl === 'complet') {
+      sauverReglages();
+      demarrerTuto(tutoUrl);
+    } else if (premierLancement) ouvrirReglages(true);
+    else {
+      afficherEcran('ecran-titre');
+      if (params.get('jouer') === '1') afficherEcran('ecran-preparation', true);
+    }
   }
 
   // ---- Banc d'essai
@@ -932,6 +962,7 @@ async function demarrer() {
       $('m-sim').textContent = stats.simMoy.toFixed(2) + ' ms';
       $('m-tick').textContent = jeu.tick();
       if (mode === 'carte') {
+        verrou.maj(enPartie && jeu.manif_en_cours() && document.visibilityState === 'visible');
         $('chrono-partie').textContent = formatChrono(jeu.temps_restant_s());
         $('cam-auto').checked = jeu.camera_auto();
         if (jeu.partie_terminee() && !bilanAffiche) afficherBilan();
