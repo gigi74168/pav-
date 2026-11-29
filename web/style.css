@@ -571,3 +571,105 @@ body.appli #btn-titre-installer { display: none !important; }
   .jauge-titre small { display: none; }
 }
 @media (max-height: 760px) { .logo-pave { display: none; } }
+
+/* ==================== MODE ARCADE ==================== */
+body.arcade #hud-haut, body.arcade #dock-bas, body.arcade #panneau-tactique, body.arcade #fiche-mobilier,
+body.arcade #alerte-evenement, body.arcade #barre-duel, body.arcade #bandeau-duel { display: none !important; }
+.commandes-arcade { display: none !important; }
+body.arcade-jeu .commandes-arcade { display: flex !important; }
+body.menu-ouvert .assistant-arcade, body.menu-ouvert .hud-arcade, body.menu-ouvert .commandes-arcade { opacity: 0; pointer-events: none; }
+
+.assistant-arcade {
+  position: fixed; z-index: 15; top: calc(14px + env(safe-area-inset-top)); bottom: calc(14px + env(safe-area-inset-bottom));
+  left: calc(14px + env(safe-area-inset-left)); width: min(420px, calc(100vw - 28px));
+  display: flex; flex-direction: column; border-radius: 20px; overflow: hidden;
+  background: var(--panneau-fort); border: 1px solid var(--ligne-forte); box-shadow: 0 24px 60px rgba(0,0,0,.55);
+  animation: glisse-g .25s ease-out;
+}
+.arcade-entete { padding: 16px 20px 8px; display: flex; flex-direction: column; gap: 4px; }
+.arcade-entete h2 { margin: 0; font-family: var(--police-titre); font-size: 1.6rem; line-height: 1.1; }
+.arcade-entete p { margin: 0; }
+.progres-arcade { display: flex; gap: 6px; margin-bottom: 6px; }
+.progres-arcade i { flex: 1; height: 5px; border-radius: 99px; background: rgba(255,255,255,.12); }
+.progres-arcade i.fait { background: var(--vert); }
+.progres-arcade i.courant { background: var(--or); }
+.arcade-corps { flex: 1; overflow-y: auto; padding: 6px 20px 14px; }
+.page-arcade { display: flex; flex-direction: column; gap: 12px; }
+.liste-arcade { display: flex; flex-direction: column; gap: 10px; }
+.carte-arcade {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 3px; text-align: left;
+  padding: 14px 16px; border-radius: 14px; background: rgba(255,255,255,.05); border: 2px solid var(--ligne); min-height: 64px;
+}
+.carte-arcade strong { font-size: 1.02rem; }
+.carte-arcade small { color: var(--texte-doux); font-size: .82rem; line-height: 1.3; }
+.carte-arcade .ico { font-size: 2rem; line-height: 1; }
+.carte-arcade.actif { border-color: var(--accent); background: rgba(226,68,47,.16); box-shadow: 0 8px 22px rgba(226,68,47,.22); }
+.carte-arcade.ambiance-calme.actif { border-color: var(--vert); background: rgba(54,176,107,.16); box-shadow: none; }
+.carte-arcade.ambiance-animee.actif { border-color: var(--or); background: rgba(232,184,74,.16); box-shadow: none; }
+.compteur-arcade { font-size: 1rem; font-weight: 700; }
+.liste-sauvages { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.liste-sauvages li { padding: 9px 12px; border-radius: 10px; background: rgba(240,122,36,.14); border: 1px solid rgba(240,122,36,.45); font-size: .88rem; }
+.liste-sauvages li.vide { background: rgba(255,255,255,.04); border-color: var(--ligne); color: var(--texte-doux); }
+.bascule-posture { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; padding: 4px; border-radius: 14px; background: rgba(0,0,0,.3); }
+.bascule-posture button { padding: 12px; font-weight: 800; font-size: .95rem; border-color: transparent; background: transparent; }
+.bascule-posture button.actif { background: var(--texte); color: #141820; }
+.bascule-posture.mini button { padding: 8px 12px; font-size: .84rem; }
+.arcade-pied { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 12px 20px; border-top: 1px solid var(--ligne); background: rgba(0,0,0,.25); }
+.arcade-pied .btn-primaire { flex: 1; max-width: 240px; }
+#arcade-suivant.go { background: linear-gradient(180deg, #4cc785, var(--vert)); box-shadow: 0 8px 22px rgba(54,176,107,.4); }
+
+.hud-arcade {
+  position: fixed; z-index: 12; top: calc(12px + env(safe-area-inset-top)); left: 50%; transform: translateX(-50%);
+  display: flex; align-items: center; gap: 16px; padding: 9px 16px; border-radius: 16px; max-width: calc(100vw - 24px); flex-wrap: wrap; justify-content: center;
+}
+.jauge-normalite { width: 260px; display: flex; flex-direction: column; gap: 5px; }
+.jauge-normalite .jauge-titre b { font-size: 1.3rem; }
+.etoiles-hud { margin-left: auto; color: var(--or); font-style: normal; letter-spacing: 2px; }
+.barre-normalite { height: 12px; border-radius: 99px; background: rgba(0,0,0,.45); overflow: hidden; box-shadow: inset 0 1px 3px rgba(0,0,0,.6); }
+.barre-normalite i { display: block; height: 100%; width: 0; border-radius: 99px; transition: width .4s, background .4s; }
+.pastilles-arcade { display: flex; gap: 10px; font-size: .9rem; }
+.pastilles-arcade span { padding: 4px 9px; border-radius: 99px; background: rgba(255,255,255,.07); }
+.sauv-hud { display: flex; gap: 6px; flex-wrap: wrap; font-size: .78rem; }
+.sauv-hud span { padding: 3px 8px; border-radius: 99px; background: rgba(0,0,0,.35); }
+.commandes-arcade {
+  position: fixed; z-index: 12; bottom: calc(14px + env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%);
+  align-items: center; gap: 12px; padding: 8px 12px; border-radius: 16px; max-width: calc(100vw - 24px);
+}
+.vitesses { display: flex; gap: 4px; }
+.vitesses button { padding: 8px 12px; font-weight: 700; }
+.vitesses button.actif { background: var(--texte); color: #141820; }
+
+.bilan-arcade { align-items: center; text-align: center; width: min(520px, 95vw); }
+.etoiles-bilan { display: flex; gap: 10px; justify-content: center; font-size: 3.2rem; line-height: 1; }
+.etoiles-bilan i { font-style: normal; color: rgba(255,255,255,.15); }
+.etoiles-bilan i.pleine { color: var(--or); text-shadow: 0 0 22px rgba(232,184,74,.7); animation: etoile .5s cubic-bezier(.2,1.6,.4,1) both; }
+@keyframes etoile { from { transform: scale(0) rotate(-40deg); opacity: 0; } to { transform: none; opacity: 1; } }
+.score-arcade { margin: 0; display: flex; align-items: baseline; justify-content: center; gap: 8px; }
+.score-arcade b { font-size: 3rem; }
+.details-arcade { list-style: none; margin: 0; padding: 0; width: 100%; display: flex; flex-direction: column; gap: 8px; }
+.details-arcade li { display: grid; grid-template-columns: 1.4fr 1fr auto; align-items: center; gap: 10px; text-align: left; font-size: .88rem; }
+.details-arcade i { height: 8px; border-radius: 99px; background: rgba(255,255,255,.1); overflow: hidden; }
+.details-arcade i b { display: block; height: 100%; background: linear-gradient(90deg, var(--or), var(--vert)); border-radius: 99px; }
+.bilan-arcade .carte-une { text-align: left; width: 100%; }
+.bilan-arcade .actions-modale { justify-content: center; }
+
+@media (max-width: 600px) {
+  .assistant-arcade { top: auto; left: calc(8px + env(safe-area-inset-left)); right: calc(8px + env(safe-area-inset-right)); width: auto;
+    bottom: calc(8px + env(safe-area-inset-bottom)); max-height: 62vh; animation: monte .25s ease-out; }
+  body.arcade-carte .assistant-arcade { max-height: 44vh; }
+  body.arcade-carte .arcade-entete #arcade-aide { font-size: .8rem; }
+  .arcade-entete h2 { font-size: 1.3rem; }
+  .hud-arcade { top: calc(8px + env(safe-area-inset-top)); left: 8px; right: 8px; transform: none; gap: 8px 12px; padding: 8px 10px; }
+  .jauge-normalite { width: auto; flex: 1; min-width: 180px; }
+  .commandes-arcade { left: 8px; right: 8px; transform: none; justify-content: space-between; gap: 8px; bottom: calc(8px + env(safe-area-inset-bottom)); }
+  .astuce-arcade { display: none; }
+}
+@media (max-height: 500px) and (orientation: landscape) {
+  .assistant-arcade { top: calc(8px + env(safe-area-inset-top)); bottom: calc(8px + env(safe-area-inset-bottom)); width: min(380px, 50vw); max-height: none; left: calc(8px + env(safe-area-inset-left)); right: auto; }
+  .arcade-entete { padding: 10px 14px 4px; }
+  .arcade-entete h2 { font-size: 1.15rem; }
+  .carte-arcade { padding: 9px 12px; min-height: 0; }
+  .carte-arcade small { display: none; }
+  .hud-arcade { padding: 5px 10px; gap: 8px; }
+  .sauv-hud, .astuce-arcade { display: none; }
+}

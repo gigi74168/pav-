@@ -237,7 +237,7 @@ impl Editeur {
         Some([(nx * 0.5 + 0.5) * ecran[0], (0.5 - ny * 0.5) * ecran[1]])
     }
 
-    fn sol_sous(cam: &Camera, ecran: [f32; 2], x: f32, y: f32) -> Option<V2> {
+    pub(crate) fn sol_sous(cam: &Camera, ecran: [f32; 2], x: f32, y: f32) -> Option<V2> {
         let vp = cam.vue_projection(ecran[0] / ecran[1]);
         let (nx, ny) = (x / ecran[0] * 2.0 - 1.0, 1.0 - y / ecran[1] * 2.0);
         cam.sol_sous(&vp.inverse(), nx, ny)

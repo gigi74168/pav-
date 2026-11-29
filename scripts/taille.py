@@ -12,7 +12,7 @@ import brotli
 # Budgets en octets compressés brotli (voir README).
 BUDGET_TOTAL = 5 * 1024 * 1024
 BUDGET_WASM = 1536 * 1024
-BUDGET_COLLE = 50 * 1024  # html + css + js
+BUDGET_COLLE = 64 * 1024  # html + css + js (menus, tutoriel, arcade, PWA)
 
 dist = sys.argv[1] if len(sys.argv) > 1 else "dist"
 lignes, total, wasm, colle = [], 0, 0, 0

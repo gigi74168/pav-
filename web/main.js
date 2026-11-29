@@ -3,6 +3,7 @@
 import { AudioProcedural } from './audio.js';
 import { exporterVideo, telechargerOuPartager } from './export.js';
 import { Tutoriel } from './tutoriel.js';
+import { Arcade } from './arcade.js';
 import { estMobile, initialiserInstallation, vibrer, VerrouEcran } from './appli.js';
 
 const $ = (id) => document.getElementById(id);
@@ -137,7 +138,7 @@ async function demarrer() {
       if (mode === 'banc') {
         e.preventDefault();
         $('bouton-pause').click();
-      } else if (mode === 'carte' && $('ecran-bilan').hidden) {
+      } else if (mode === 'carte' && $('ecran-bilan').hidden && !document.body.classList.contains('arcade')) {
         e.preventDefault();
         $('btn-manif-toggle').click();
       }
@@ -426,6 +427,7 @@ async function demarrer() {
   };
   const ouvrirTitre = () => {
     tuto?.arreter('silence');
+    arcade?.quitter();
     if (jeu.manif_en_cours()) jeu.set_manif_en_cours(false);
     enPartie = false;
     $('ecran-bilan').hidden = true;
@@ -475,7 +477,9 @@ async function demarrer() {
   $('btn-pause-reprendre').addEventListener('click', reprendre);
   $('btn-pause-reglages').addEventListener('click', () => ouvrirReglages(false));
   $('btn-pause-aide').addEventListener('click', () => afficherEcran('ecran-aide', true));
-  $('btn-pause-recommencer').addEventListener('click', () => lancerDepuisMenu());
+  $('btn-pause-recommencer').addEventListener('click', () => {
+    if (arcade.actif) { toutFermer(); arcade.ouvrir(true); } else lancerDepuisMenu();
+  });
   $('btn-pause-quitter').addEventListener('click', ouvrirTitre);
   $('btn-menu').addEventListener('click', () => (pileEcrans.length ? null : ouvrirPause()));
 
@@ -543,6 +547,7 @@ async function demarrer() {
   };
   const lancerDepuisMenu = () => {
     tuto?.arreter('silence');
+    arcade?.quitter();
     const mMode = $('menu-mode').value;
     const mDuree = $('menu-duree').value;
     const mDiff = $('menu-diff').value;
@@ -592,7 +597,27 @@ async function demarrer() {
       else if (choix !== 'silence') afficherRetour('Tutoriel terminé — la partie continue, à toi de jouer !');
     },
   });
+  // ---- Mode Arcade : 4 choix simples puis 5 minutes de jeu (les deux camps).
+  const arcade = new Arcade({
+    jeu, $, canvas,
+    annoncer: (m) => afficherRetour(m),
+    ouvrirPause: () => ouvrirPause(),
+    quitter: () => ouvrirTitre(),
+    vibrer: (ms) => vibrer(ms),
+    majPhase: () => { enPartie = true; },
+  });
+  const ouvrirArcade = () => {
+    tuto.arreter('silence');
+    enPartie = false;
+    $('ecran-bilan').hidden = true;
+    toutFermer();
+    arcade.ouvrir();
+    if (reglages.musique) audio.activer(true);
+  };
+  $('btn-titre-arcade').addEventListener('click', ouvrirArcade);
+
   function demarrerTuto(version) {
+    arcade.quitter();
     tuto.arreter('silence');
     preparerPartie('solo_manif', 'longue', 'facile', 'classique', 1, true, true);
     if (jeu.manif_en_cours()) jeu.set_manif_en_cours(false);
@@ -863,7 +888,10 @@ async function demarrer() {
     majHeure();
     jeu.aller_au_lieu('republique', 900);
     const tutoUrl = params.get('tuto');
-    if (tutoUrl === 'express' || tutoUrl === 'complet') {
+    if (params.get('arcade') === '1') {
+      sauverReglages();
+      ouvrirArcade();
+    } else if (tutoUrl === 'express' || tutoUrl === 'complet') {
       sauverReglages();
       demarrerTuto(tutoUrl);
     } else if (premierLancement) ouvrirReglages(true);
@@ -913,7 +941,7 @@ async function demarrer() {
 
   // Mesures affichées 2× par seconde (mettre à jour le DOM à chaque image coûte cher).
   const stats = { fps: 0, sim: 0, rendu: 0, images: 0, debut: performance.now() };
-  window.__pave = { stats, jeu, mod, mode };
+  window.__pave = { stats, jeu, mod, mode, arcade };
 
   let avant = performance.now();
   const image = (t) => {
@@ -965,7 +993,8 @@ async function demarrer() {
         verrou.maj(enPartie && jeu.manif_en_cours() && document.visibilityState === 'visible');
         $('chrono-partie').textContent = formatChrono(jeu.temps_restant_s());
         $('cam-auto').checked = jeu.camera_auto();
-        if (jeu.partie_terminee() && !bilanAffiche) afficherBilan();
+        if (jeu.arcade_actif()) arcade.maj();
+        else if (jeu.partie_terminee() && !bilanAffiche) afficherBilan();
         $('c-marche').textContent = jeu.manif_en_marche().toLocaleString('fr-FR');
         $('c-ralenti').textContent = (jeu.manif_ralentis() + jeu.manif_nasse()).toLocaleString('fr-FR');
         $('c-etire').textContent = formatDist(jeu.manif_etirement_m());

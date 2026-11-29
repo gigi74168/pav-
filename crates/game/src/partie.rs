@@ -10,6 +10,8 @@ pub enum ModeJeu {
     SoloPolice,
     Duel,
     Spectateur,
+    /// Mode Arcade : préparation en 4 étapes, le joueur tient les deux camps.
+    Arcade,
 }
 
 impl ModeJeu {
@@ -18,6 +20,7 @@ impl ModeJeu {
             "solo_manif" | "manifestants" => ModeJeu::SoloManif,
             "solo_police" | "police" => ModeJeu::SoloPolice,
             "duel" => ModeJeu::Duel,
+            "arcade" => ModeJeu::Arcade,
             _ => ModeJeu::Spectateur,
         }
     }
@@ -27,13 +30,14 @@ impl ModeJeu {
             ModeJeu::SoloPolice => "solo_police",
             ModeJeu::Duel => "duel",
             ModeJeu::Spectateur => "spectateur",
+            ModeJeu::Arcade => "arcade",
         }
     }
     pub fn camp_initial(self) -> Camp {
         match self {
             ModeJeu::SoloManif | ModeJeu::Duel => Camp::Manifestants,
             ModeJeu::SoloPolice => Camp::Police,
-            ModeJeu::Spectateur => Camp::Spectateur,
+            ModeJeu::Spectateur | ModeJeu::Arcade => Camp::Spectateur,
         }
     }
 }
@@ -47,6 +51,8 @@ pub enum PhasePartie {
     PassationPolice,
     /// Phase secrète 2 du Duel : la Police prépare son dispositif (sans voir le parcours).
     PrepPolice,
+    /// Préparation du mode Arcade (parcours, ambiance, manifs sauvages, police).
+    PrepArcade,
     /// Partie active.
     EnCours,
     /// Partie terminée : bilan affiché.
@@ -59,6 +65,7 @@ impl PhasePartie {
             PhasePartie::PrepManif => "prep_manif",
             PhasePartie::PassationPolice => "passation_police",
             PhasePartie::PrepPolice => "prep_police",
+            PhasePartie::PrepArcade => "prep_arcade",
             PhasePartie::EnCours => "en_cours",
             PhasePartie::Terminee => "terminee",
         }
@@ -113,6 +120,7 @@ impl SuiviPartie {
         self.camera_auto = mode == ModeJeu::Spectateur;
         self.phase = match mode {
             ModeJeu::Duel => PhasePartie::PrepManif,
+            ModeJeu::Arcade => PhasePartie::PrepArcade,
             _ => PhasePartie::EnCours,
         };
     }

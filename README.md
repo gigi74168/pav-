@@ -12,6 +12,7 @@
 
 <p align="center">
   <a href="https://gigi74168.github.io/pav-/"><b>▶️ JOUER MAINTENANT</b></a> ·
+  <a href="https://gigi74168.github.io/pav-/?arcade=1">🕹 Mode Arcade</a> ·
   <a href="https://gigi74168.github.io/pav-/?tuto=express">🎓 Tutoriel express</a> ·
   <a href="https://github.com/gigi74168/pav-/releases/tag/derniere">💾 Télécharger (Windows / macOS / Linux)</a>
 </p>
@@ -30,6 +31,28 @@
 | **La foule de près** — 5 000 manifestants animés, pancartes, drapeaux | **Tutoriel guidé** — express (2 min) ou complet (5 min) |
 | ![Vue d'ensemble du Paris haussmannien](docs/images/vue.jpg) | ![Pavé sur téléphone : écran titre et partie en cours](docs/images/telephone.jpg) |
 | **Vue d'ensemble** — 70 000 immeubles générés, monuments, Seine | **Sur téléphone** — appli plein écran, commandes tactiles |
+
+## 🕹 Nouveau : le mode Arcade
+
+Le jeu complet a beaucoup d'options ; le **mode Arcade** se joue en 4 choix et 5 minutes, et tu
+tiens **les deux camps** :
+
+1. **Le parcours** du cortège (5 trajets tout prêts).
+2. **L'ambiance** : 🕊 Calme, 📣 Animée ou 🔥 Tendue (plus ou moins de risques de violence).
+3. **Les manifs sauvages** : touche la carte pour poser jusqu'à 3 petits cortèges ; chacun file vers
+   le lieu sensible le plus proche.
+4. **La police** : touche la carte pour poster jusqu'à 6 unités (🛡 encadrer ou 🚧 bloquer).
+
+Pendant la partie, touche la carte et l'unité la plus proche s'y rend. Le but : que la manif se
+passe **le plus normalement possible** — cortège qui avance, calme, revendications entendues,
+manifs sauvages encadrées. Score de **normalité** sur 100 et jusqu'à ★★★.
+Lien direct : <https://gigi74168.github.io/pav-/?arcade=1>
+
+| | |
+|---|---|
+| ![Préparation arcade : poser les manifs sauvages](docs/images/arcade-preparation.jpg) | ![Bilan arcade avec étoiles](docs/images/arcade-bilan.jpg) |
+
+<p align="center"><img src="docs/images/arcade-telephone.jpg" alt="Le mode Arcade sur téléphone : parcours, police, partie" width="90%"></p>
 
 ## 🎮 Le jeu en bref
 
@@ -75,11 +98,11 @@ s'affiche.
 
 | Budget | Cible | Mesure actuelle |
 |---|---|---|
-| Téléchargement initial (brotli) | < 5 Mo | **≈ 0,3 Mo** (wasm ≈ 142 Ko, colle web ≈ 43 Ko, icônes) |
+| Téléchargement initial (brotli) | < 5 Mo | **≈ 0,3 Mo** (wasm ≈ 150 Ko, colle web ≈ 50 Ko sur 64 Ko, icônes) |
 | Simulation, 5 000 agents | ≤ 4 ms/tick | **0,83 ms** (natif) · ~3,5 ms (wasm complet) |
 | Simulation, 10 000 agents | — | 1,9 ms (natif) |
 | Rendu, préparation CPU par image | — | ~0,1 ms pour 5 000 agents, qualité adaptative Auto/Bas/Moyen/Élevé |
-| Déterminisme natif = wasm | 100 % identique | **6 sondes** vérifiées au bit près en CI |
+| Déterminisme natif = wasm | 100 % identique | **7 sondes** vérifiées au bit près en CI |
 | Mémoire | < 300 Mo | Zéro allocation dans la boucle de jeu |
 
 La CI vérifie à chaque changement : formatage, clippy (natif + wasm), tests unitaires,
@@ -112,8 +135,8 @@ Même graine + mêmes ordres = même partie, au bit près, sur toutes les machin
 graine, flottants `f32` limités aux opérations exactes en IEEE (`+ - * / sqrt`), trigonométrie
 polynomiale maison (`pave_data::geo::sin_cos`), zéro itération sur des tables de hachage.
 
-La CI compare 6 empreintes (natif = wasm) : simulation de base, ville, graphe + mobilier,
-foule sur graphe, police + IA, et moteur société + médias + événements.
+La CI compare 7 empreintes (natif = wasm) : simulation de base, ville, graphe + mobilier,
+foule sur graphe, police + IA, moteur société + médias + événements, et mode Arcade.
 
 ## 🛠️ Compiler soi-même
 
@@ -148,7 +171,7 @@ Outils en ligne de commande :
 
 Depuis : refonte visuelle (éclairage linéaire + tonemapping, foule animée détaillée, monuments),
 nouveaux menus (réglages au premier lancement, préparation, briefing, pause), tutoriel interactif
-et appli mobile installable (PWA iPhone / Android).
+et appli mobile installable (PWA iPhone / Android), puis le mode Arcade.
 
 ## 📄 Licence
 
