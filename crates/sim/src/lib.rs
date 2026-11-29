@@ -14,6 +14,7 @@
 //!
 //! Un test (`golden`) et la CI comparent l'empreinte de l'état entre natif et wasm.
 
+pub mod arcade;
 pub mod crowd;
 pub mod flux;
 pub mod grid;
@@ -25,6 +26,7 @@ pub mod rng;
 pub mod societe;
 pub mod world;
 
+pub use arcade::{Ambiance, EtatSauvage, ManifSauvage, MoteurArcade, StatsArcade};
 pub use manif::{EtatAgent, Manif, ParamsManif, StatsManif};
 pub use police::{Camp, DispositifPolice, GenreRenseignement, Posture, StatsPolice, UnitePolice};
 pub use societe::{

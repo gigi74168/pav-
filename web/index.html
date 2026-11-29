@@ -341,7 +341,8 @@
       <p class="logo-sous">Stratégie de manifestation dans le Paris haussmannien</p>
     </div>
     <nav class="menu-vertical" aria-label="Menu principal">
-      <button type="button" class="item-menu principal" id="btn-titre-jouer"><span>Jouer</span><small>Préparer une partie</small></button>
+      <button type="button" class="item-menu principal" id="btn-titre-arcade"><span>🕹 Arcade</span><small>Simple et rapide : 4 choix, 5 minutes</small></button>
+      <button type="button" class="item-menu" id="btn-titre-jouer"><span>Mode stratégie</span><small>Le jeu complet, toutes les options</small></button>
       <button type="button" class="item-menu" id="btn-titre-tuto"><span>Tutoriel</span><small>Apprendre en jouant, pas à pas</small></button>
       <button type="button" class="item-menu" id="btn-titre-reglages"><span>Réglages</span><small>Graphismes, son, interface</small></button>
       <button type="button" class="item-menu" id="btn-titre-aide"><span>Comment jouer</span><small>Les règles en 1 minute</small></button>
@@ -557,6 +558,86 @@
       <span class="discret" id="brief-regles"></span>
       <button type="button" id="btn-brief-go" class="btn-primaire grand">C'est parti !</button>
     </footer>
+  </div>
+</div>
+
+<!-- ==================== MODE ARCADE ==================== -->
+<aside id="assistant-arcade" class="assistant-arcade carte-seul" hidden aria-labelledby="arcade-titre">
+  <div class="arcade-entete">
+    <div class="progres-arcade" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+    <p class="surtitre"><span>🕹 Arcade</span> · <span id="arcade-num">Étape 1 / 4</span></p>
+    <h2 id="arcade-titre">Choisis le parcours</h2>
+    <p id="arcade-aide" class="discret"></p>
+  </div>
+  <div class="arcade-corps">
+    <section class="page-arcade" data-etape="0"><div id="arcade-parcours" class="liste-arcade"></div></section>
+    <section class="page-arcade" data-etape="1" hidden><div id="arcade-ambiances" class="liste-arcade trois"></div></section>
+    <section class="page-arcade" data-etape="2" hidden>
+      <div class="compteur-arcade">📍 Manifs sauvages : <b id="arcade-nb-sauv" class="mono">0 / 3</b></div>
+      <ul id="arcade-liste-sauv" class="liste-sauvages"></ul>
+      <div class="ligne">
+        <button type="button" id="arcade-sauv-hasard" class="btn-sec">🎲 Au hasard</button>
+        <button type="button" id="arcade-sauv-annuler" class="btn-sec">↶ Annuler</button>
+        <button type="button" id="arcade-sauv-aucune" class="btn-fantome">Aucune</button>
+      </div>
+    </section>
+    <section class="page-arcade" data-etape="3" hidden>
+      <div class="bascule-posture" role="group" aria-label="Type d'unité">
+        <button type="button" data-posture="encadrer" class="actif">🛡 Encadrer</button>
+        <button type="button" data-posture="bloquer">🚧 Bloquer</button>
+      </div>
+      <div class="compteur-arcade">🚓 Police postée : <b id="arcade-nb-pol" class="mono">0 / 6</b></div>
+      <div class="ligne">
+        <button type="button" id="arcade-pol-auto" class="btn-sec">✨ Placement auto</button>
+        <button type="button" id="arcade-pol-annuler" class="btn-sec">↶ Annuler</button>
+      </div>
+    </section>
+  </div>
+  <div class="arcade-pied">
+    <button type="button" id="arcade-retour" class="btn-fantome">← Menu</button>
+    <button type="button" id="arcade-suivant" class="btn-primaire grand">Suivant →</button>
+  </div>
+</aside>
+
+<header id="hud-arcade" class="hud-arcade hud-surface carte-seul" hidden>
+  <span id="arcade-chrono" class="chrono mono">5:00</span>
+  <div class="jauge-normalite" title="Normalité : plus c'est haut, mieux la manif se passe">
+    <div class="jauge-titre"><span>Normalité</span><b id="arcade-score" class="mono">0</b><em id="arcade-etoiles-hud" class="etoiles-hud">☆☆☆</em></div>
+    <div class="barre-normalite"><i id="arcade-jauge"></i></div>
+  </div>
+  <div class="pastilles-arcade">
+    <span title="Revendications entendues (opinion)">✊ <b id="arcade-p-rev" class="mono">0</b></span>
+    <span title="Calme">🕊 <b id="arcade-p-calme" class="mono">0</b></span>
+    <span title="Avancée du cortège">🚶 <b id="arcade-p-avance" class="mono">0</b></span>
+  </div>
+  <div id="arcade-sauv-hud" class="sauv-hud"></div>
+</header>
+<footer id="commandes-arcade" class="commandes-arcade hud-surface carte-seul">
+  <div class="bascule-posture mini" role="group" aria-label="Type d'unité">
+    <button type="button" data-posture="encadrer" class="actif">🛡 Encadrer</button>
+    <button type="button" data-posture="bloquer">🚧 Bloquer</button>
+  </div>
+  <span class="astuce-arcade discret">Touche la carte : la police la plus proche y va</span>
+  <div class="vitesses" role="group" aria-label="Vitesse">
+    <button type="button" data-vitesse="1" class="actif">×1</button>
+    <button type="button" data-vitesse="2">×2</button>
+    <button type="button" data-vitesse="4">×4</button>
+  </div>
+  <button type="button" id="arcade-pause" class="btn-icone" title="Pause (Échap)">⏸</button>
+</footer>
+
+<div id="bilan-arcade" class="modale carte-seul" hidden>
+  <div class="carte-modale bilan-arcade">
+    <div id="bilan-arcade-etoiles" class="etoiles-bilan"></div>
+    <h2 id="bilan-arcade-titre">Bilan</h2>
+    <p class="score-arcade"><b id="bilan-arcade-score" class="mono">0</b><span>/ 100 de normalité</span></p>
+    <ul id="bilan-arcade-details" class="details-arcade"></ul>
+    <p id="bilan-arcade-note" class="discret"></p>
+    <div class="carte-une"><strong>Le lendemain, à la une</strong><span id="bilan-arcade-une"></span></div>
+    <div class="ligne actions-modale">
+      <button type="button" id="arcade-rejouer" class="btn-primaire">Rejouer</button>
+      <button type="button" id="arcade-menu" class="btn-sec">Menu principal</button>
+    </div>
   </div>
 </div>
 

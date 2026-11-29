@@ -61,3 +61,12 @@ if (societe !== societeAttendue) {
   process.exit(1);
 }
 console.log('OK : société, médias et événements wasm et natif identiques au bit près.');
+
+const arcadeAttendue = readFileSync(new URL('./golden-arcade.txt', import.meta.url), 'utf8').trim();
+const arcade = mod.sonde_arcade(12345, 1200, 300);
+console.log(`empreinte arcade wasm : ${arcade}  (référence native : ${arcadeAttendue})`);
+if (arcade !== arcadeAttendue) {
+  console.error('ÉCHEC : le mode Arcade wasm diffère du natif !');
+  process.exit(1);
+}
+console.log('OK : mode Arcade wasm et natif identiques au bit près.');

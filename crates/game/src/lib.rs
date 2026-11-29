@@ -5,6 +5,7 @@
 //! et banc d'essai de la foule (`?mode=banc`).
 //! La boucle `requestAnimationFrame` et les événements sont côté JS (colle minimale).
 
+mod arcade_jeu;
 mod controle;
 mod editeur;
 mod partie;
@@ -21,8 +22,8 @@ use pave_data::police::{CataloguePolice, Difficulte, Doctrine, GenreUnite};
 use pave_data::societe::CatalogueSociete;
 use pave_render::{Camera, Lumiere, Qualite, Renderer, rgba};
 use pave_sim::{
-    Camp, DT, DispositifPolice, EtatAgent, GenreRenseignement, Manif, MoteurSociete, ParamsManif,
-    Posture, TICK_HZ, World, WorldParams,
+    Camp, DT, DispositifPolice, EtatAgent, GenreRenseignement, Manif, ManifSauvage, MoteurArcade,
+    MoteurSociete, ParamsManif, Posture, TICK_HZ, World, WorldParams,
 };
 use pave_ville::{Maillage, Repere, SommetSol, Ville};
 use replay_jeu::{CommandeReplay, EnregistreurReplay, LecteurReplay};
@@ -98,6 +99,8 @@ pub struct Game {
     unite_sel: Option<u32>,
     posture_ordre: Posture,
     maillage_unites: Maillage,
+    arcade: Option<MoteurArcade>,
+    arcade_posture: Posture,
     manif_en_cours: bool,
     vitesse_sim: f32,
     daltonien: bool,
@@ -172,7 +175,8 @@ impl Game {
     ) -> Result<Game, JsValue> {
         let perf = web_sys::window().and_then(|w| w.performance());
         let banc_mode = mode == "banc";
-        let cap_agents = agents.max(1) as usize;
+        // Place réservée pour les manifs sauvages du mode Arcade.
+        let cap_agents = agents.max(1) as usize + pave_sim::arcade::MAX_SAUVAGES * 600;
         let mut renderer = Renderer::new(&canvas, cap_agents)?;
         let t0 = maintenant(&perf);
         let (camera, bornes, carte, editeur, manif, police, societe, banc, etiquettes, immeubles) =
@@ -281,6 +285,8 @@ impl Game {
             unite_sel: None,
             posture_ordre: Posture::Barrage,
             maillage_unites: Maillage::default(),
+            arcade: None,
+            arcade_posture: Posture::Escorte,
             manif_en_cours: true,
             vitesse_sim: 1.0,
             daltonien: false,
@@ -368,7 +374,7 @@ impl Game {
             let (ia_police, ia_manif) = match self.partie.mode {
                 ModeJeu::SoloManif => (true, false),
                 ModeJeu::SoloPolice => (false, true),
-                ModeJeu::Duel => (false, false),
+                ModeJeu::Duel | ModeJeu::Arcade => (false, false),
                 ModeJeu::Spectateur => (self.camp != Camp::Police, self.camp != Camp::Manifestants),
             };
             if self.manif_en_cours && self.partie.phase == PhasePartie::EnCours {
@@ -444,6 +450,9 @@ impl Game {
                     m.step();
                     if let (Some(s), Some(p)) = (&mut self.societe, &mut self.police) {
                         s.step(m, p);
+                        if let (Some(a), Some(ed)) = (&mut self.arcade, &self.editeur) {
+                            a.step(m, p, s, &ed.graphe);
+                        }
                     }
                     self.accu_s -= DT as f64;
                     n += 1;
@@ -506,6 +515,14 @@ impl Game {
                     self.temps as f32,
                     &mut self.maillage_unites,
                 );
+                if let (Some(a), Some(ed)) = (&self.arcade, &self.editeur) {
+                    arcade_jeu::marqueurs_arcade(
+                        a,
+                        &ed.graphe,
+                        self.temps as f32,
+                        &mut self.maillage_unites,
+                    );
+                }
                 self.renderer.maj_unites(&self.maillage_unites);
             }
             // LOD de rendu (purement visuel, la simulation ne dépend jamais de la caméra).
@@ -518,7 +535,13 @@ impl Game {
             } else {
                 &COULEURS
             };
-            self.renderer.set_agents(m.len(), |i| {
+            let n_principal = m.len();
+            let sauvages: &[ManifSauvage] = self.arcade.as_ref().map_or(&[], |a| &a.sauvages);
+            let n_sauvages: usize = sauvages.iter().map(|sv| sv.manif.len()).sum();
+            self.renderer.set_agents(n_principal + n_sauvages, |i| {
+                if i >= n_principal {
+                    return arcade_jeu::agent_sauvage(sauvages, i - n_principal, alpha);
+                }
                 let x = m.px[i] + (m.x[i] - m.px[i]) * alpha;
                 let y = m.py[i] + (m.y[i] - m.py[i]) * alpha;
                 // Brouillard d'information côté Police (ou préparation secrète Duel).
@@ -1224,6 +1247,7 @@ impl Game {
         graine: u32,
     ) {
         self.lecteur_replay = None;
+        self.arcade = None;
         self.graine = graine.max(1) as u64;
         let m = ModeJeu::depuis_str(mode);
         self.partie.demarrer(m, duree_id);
