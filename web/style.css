@@ -367,6 +367,53 @@ body.menu-ouvert .toast-alerte, body.menu-ouvert .toast-duel, body.menu-ouvert #
 .aide-bloc > b { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: var(--accent); flex-shrink: 0; }
 .aide-bloc p { margin: 2px 0 0; font-size: .85rem; color: var(--texte-doux); }
 
+/* ==================== TUTORIEL ==================== */
+.cartes-tuto { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.carte-tuto {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 6px; text-align: left;
+  padding: 18px; border-radius: 16px; background: rgba(255,255,255,.04); border: 1.5px solid var(--ligne);
+}
+.carte-tuto strong { font-family: var(--police-titre); font-size: 1.4rem; }
+.carte-tuto small { color: var(--texte-doux); font-size: .84rem; line-height: 1.35; }
+.carte-tuto:hover:not(:disabled) { background: rgba(226,68,47,.14); border-color: var(--accent); transform: translateY(-2px); }
+.duree-tuto { font-size: .74rem; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: var(--or); }
+.tuto-bulle {
+  position: fixed; z-index: 19; width: min(390px, calc(100vw - 24px));
+  padding: 14px 16px 12px; border-radius: 16px; display: flex; flex-direction: column; gap: 8px;
+  background: var(--panneau-fort); border: 1.5px solid var(--or); box-shadow: 0 18px 50px rgba(0,0,0,.55);
+}
+.tuto-bulle.entree { animation: monte .28s ease-out; }
+.tuto-entete { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.tuto-progres { font-size: .7rem; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: var(--or); }
+.tuto-entete .tuto-quitter { padding: 2px 6px; font-size: .78rem; }
+.tuto-titre { margin: 0; font-family: var(--police-titre); font-size: 1.3rem; line-height: 1.15; }
+.tuto-texte { margin: 0; font-size: .9rem; line-height: 1.45; color: var(--texte); opacity: .92; }
+.tuto-action {
+  margin: 2px 0 0; padding: 9px 11px; border-radius: 10px; font-size: .88rem; font-weight: 600;
+  background: rgba(232,184,74,.12); border: 1px dashed rgba(232,184,74,.55); color: #ffe2a0;
+}
+.tuto-action.reussi { background: rgba(54,176,107,.18); border: 1px solid var(--vert); color: #b6f2cc; }
+.tuto-points { display: flex; gap: 4px; flex-wrap: wrap; }
+.tuto-points i { width: 18px; height: 4px; border-radius: 99px; background: rgba(255,255,255,.15); }
+.tuto-points i.fait { background: var(--vert); }
+.tuto-points i.courant { background: var(--or); }
+.tuto-pied { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.tuto-espace { flex: 1; }
+#tuto-halo {
+  position: fixed; z-index: 18; pointer-events: none; border-radius: 12px;
+  border: 2.5px solid var(--or); box-shadow: 0 0 0 4px rgba(232,184,74,.25), 0 0 24px rgba(232,184,74,.5);
+  animation: halo 1.4s ease-in-out infinite;
+}
+#tuto-halo.voile { box-shadow: 0 0 0 4px rgba(232,184,74,.25), 0 0 24px rgba(232,184,74,.5), 0 0 0 9999px rgba(6, 9, 15, .45); }
+@keyframes halo { 50% { border-color: #fff3c8; } }
+body.menu-ouvert #tuto, body.menu-ouvert #tuto-halo { display: none !important; }
+body.tuto-actif #panneau-tactique { z-index: 17; }
+@media (max-height: 560px) {
+  .tuto-bulle { gap: 5px; padding: 10px 12px 8px; }
+  .tuto-texte, .tuto-points { display: none; }
+  .tuto-titre { font-size: 1.05rem; }
+}
+
 /* ==================== MODALES (DUEL & BILAN) ==================== */
 .modale { position: fixed; inset: 0; z-index: 26; display: grid; place-items: center; padding: 16px; background: rgba(8, 11, 18, .66); backdrop-filter: blur(6px); }
 .carte-modale {
@@ -420,7 +467,7 @@ body.daltonien .legende-groupes span:nth-child(4) i { background: #14141c !impor
   #ecran-titre { align-items: flex-end; background: linear-gradient(0deg, rgba(9,12,19,.96) 0%, rgba(9,12,19,.7) 55%, rgba(9,12,19,.15) 100%); }
 }
 @media (max-width: 600px) {
-  .grille-menu, .grille-unes, .barre-duel, .bilan-stats, .reglages-rapides, .grille-touches { grid-template-columns: 1fr; }
+  .grille-menu, .grille-unes, .barre-duel, .bilan-stats, .reglages-rapides, .grille-touches, .cartes-tuto { grid-template-columns: 1fr; }
   .dock-sep { display: none; }
   .ligne-reglage { flex-wrap: wrap; }
   .ligne-reglage select { min-width: 0; width: 100%; }

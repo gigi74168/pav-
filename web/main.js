@@ -2,6 +2,7 @@
 // Toute la logique du jeu est en Rust (pkg/pave_game_bg.wasm).
 import { AudioProcedural } from './audio.js';
 import { exporterVideo, telechargerOuPartager } from './export.js';
+import { Tutoriel } from './tutoriel.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -387,7 +388,7 @@ async function demarrer() {
     }
   };
   // ---- Écrans de menu : titre → (réglages) → préparation → briefing → partie ; pause en jeu.
-  const ECRANS = ['ecran-titre', 'ecran-reglages', 'ecran-preparation', 'ecran-briefing', 'ecran-aide', 'menu-pause'];
+  const ECRANS = ['ecran-titre', 'ecran-reglages', 'ecran-preparation', 'ecran-briefing', 'ecran-aide', 'ecran-tuto-choix', 'menu-pause'];
   let pileEcrans = [];
   let enPartie = false;
   let pauseAvantMenu = false;
@@ -423,6 +424,7 @@ async function demarrer() {
     majCorpsMenu();
   };
   const ouvrirTitre = () => {
+    tuto?.arreter('silence');
     if (jeu.manif_en_cours()) jeu.set_manif_en_cours(false);
     enPartie = false;
     $('ecran-bilan').hidden = true;
@@ -453,6 +455,13 @@ async function demarrer() {
   // Menu titre
   $('btn-titre-jouer').addEventListener('click', () => afficherEcran('ecran-preparation', true));
   $('btn-titre-reglages').addEventListener('click', () => ouvrirReglages(false));
+  const ouvrirChoixTuto = (premier) => {
+    $('tuto-choix-surtitre').textContent = premier ? 'Première fois ?' : 'Tutoriel';
+    afficherEcran('ecran-tuto-choix', true);
+  };
+  $('btn-titre-tuto').addEventListener('click', () => ouvrirChoixTuto(false));
+  $('btn-tuto-plus-tard').addEventListener('click', fermerEcran);
+  document.querySelectorAll('.carte-tuto').forEach((c) => c.addEventListener('click', () => demarrerTuto(c.dataset.tuto)));
   $('btn-titre-aide').addEventListener('click', () => afficherEcran('ecran-aide', true));
   $('btn-titre-explorer').addEventListener('click', () => {
     enPartie = false;
@@ -512,14 +521,7 @@ async function demarrer() {
   const DUREES = { rapide: '5 min', normale: '15 min', longue: '25 min' };
   const DIFFS = { facile: 'Facile', normal: 'Normal', difficile: 'Difficile', ultra: 'Ultra' };
 
-  const lancerDepuisMenu = () => {
-    const mMode = $('menu-mode').value;
-    const mDuree = $('menu-duree').value;
-    const mDiff = $('menu-diff').value;
-    const mScen = $('menu-scenario').value;
-    const mGraine = (parseInt($('menu-graine').value || '1', 10) || 1) >>> 0;
-    const mMetro = $('menu-metro').checked;
-    const mLeurre = $('menu-leurre').checked;
+  const preparerPartie = (mMode, mDuree, mDiff, mScen, mGraine, mMetro, mLeurre) => {
     $('opt-metro').checked = mMetro;
     $('opt-fausse-piste').checked = mLeurre;
     $('btn-metro').disabled = !mMetro;
@@ -537,6 +539,15 @@ async function demarrer() {
     majObjectifs();
     majUiTactique();
     majPhaseDuel();
+  };
+  const lancerDepuisMenu = () => {
+    tuto?.arreter('silence');
+    const mMode = $('menu-mode').value;
+    const mDuree = $('menu-duree').value;
+    const mDiff = $('menu-diff').value;
+    const mScen = $('menu-scenario').value;
+    const mGraine = (parseInt($('menu-graine').value || '1', 10) || 1) >>> 0;
+    preparerPartie(mMode, mDuree, mDiff, mScen, mGraine, $('menu-metro').checked, $('menu-leurre').checked);
     // Briefing : la partie attend le coup d'envoi.
     const enCours = jeu.manif_en_cours();
     if (enCours) jeu.set_manif_en_cours(false);
@@ -570,6 +581,28 @@ async function demarrer() {
     if (reglages.musique) audio.activer(true);
   });
   $('btn-lancer-partie').addEventListener('click', lancerDepuisMenu);
+
+  // ---- Tutoriel interactif (express ou complet) : vraie partie guidée, facile et longue.
+  const tuto = new Tutoriel({
+    jeu,
+    majUi: () => majUiTactique(),
+    surFin: (choix) => {
+      if (choix === 'menu') ouvrirTitre();
+      else if (choix !== 'silence') afficherRetour('Tutoriel terminé — la partie continue, à toi de jouer !');
+    },
+  });
+  function demarrerTuto(version) {
+    tuto.arreter('silence');
+    preparerPartie('solo_manif', 'longue', 'facile', 'classique', 1, true, true);
+    if (jeu.manif_en_cours()) jeu.set_manif_en_cours(false);
+    $('btn-manif-toggle').textContent = '▶ Démarrer';
+    jeu.set_vitesse_sim(1);
+    $('vitesse-sim').value = '1';
+    jeu.aller_au_lieu('republique', 520);
+    toutFermer();
+    if (reglages.musique) audio.activer(true);
+    tuto.demarrer(version);
+  }
   $('btn-bilan').addEventListener('click', () => { jeu.terminer_partie(); afficherBilan(); });
   $('btn-bilan-rejouer').addEventListener('click', lancerDepuisMenu);
   $('btn-bilan-menu').addEventListener('click', () => { $('ecran-bilan').hidden = true; ouvrirTitre(); });
@@ -769,6 +802,7 @@ async function demarrer() {
     if (reglagesPremier) {
       reglagesPremier = false;
       afficherEcran('ecran-titre');
+      ouvrirChoixTuto(true);
     } else {
       fermerEcran();
     }

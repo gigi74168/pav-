@@ -1374,6 +1374,15 @@ impl Game {
     pub fn qualite(&self) -> String {
         self.renderer.qualite().id().to_string()
     }
+    /// État de la caméra pour le tutoriel : [cible x, cible y, distance, cap].
+    pub fn camera_etat(&self) -> Vec<f32> {
+        vec![
+            self.camera.cible[0],
+            self.camera.cible[1],
+            self.camera.distance,
+            self.camera.cap,
+        ]
+    }
     pub fn set_ombres(&mut self, actif: bool) {
         self.renderer.set_ombres(actif);
     }
