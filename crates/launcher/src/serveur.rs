@@ -14,6 +14,7 @@ pub fn type_mime(chemin: &str) -> &'static str {
         "webmanifest" => "application/manifest+json",
         "svg" => "image/svg+xml",
         "png" => "image/png",
+        "jpg" | "jpeg" => "image/jpeg",
         "ron" | "txt" => "text/plain; charset=utf-8",
         _ => "application/octet-stream",
     }

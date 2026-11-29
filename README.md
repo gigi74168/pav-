@@ -1,17 +1,64 @@
-# Pavé
+<p align="center">
+  <img src="web/icone-192.png" width="96" alt="Icône de Pavé : un pavé parisien et un drapeau rouge">
+</p>
 
-**Jeu de stratégie et de simulation de manifestation dans un Paris stylisé**, 100 % jouable
-dans le navigateur. On organise (ou on encadre) une manif sauvage, puis on regarde — et on
-pilote — son déroulement en temps réel. Le jeu ne prend pas parti : il simule, avec un peu
-d'humour.
+<h1 align="center">Pavé</h1>
 
-> ✅ **État : feuille de route complète (11 étapes sur 11)** — mini-Paris 3D haussmannien,
-> graphe des rues et mobilier interactif, 5 000 manifestants par champs de flux, police & IA
-> (4 difficultés, 4 doctrines, drones, saturation radio, brouillard), tension & opinion publique,
-> médias fictifs et groupes radicaux fictifs, événements surprise, scénarios asymétriques,
-> options Métro et Fausses pistes, modes Solo / Duel même écran / Spectateur IA vs IA,
-> durées 5 / 15 / 25 min, replay partageable par lien, export vidéo avec musique procédurale,
-> qualité adaptative et options d'accessibilité. Banc d'essai via `?mode=banc`.
+<p align="center">
+  <b>Jeu de stratégie et de simulation de manifestation dans un Paris haussmannien en 3D.</b><br>
+  Trace le parcours, mène le cortège, gagne l'opinion… ou encadre la manif côté police.<br>
+  100 % navigateur · installable sur iPhone et Android · jouable hors connexion.
+</p>
+
+<p align="center">
+  <a href="https://gigi74168.github.io/pav-/"><b>▶️ JOUER MAINTENANT</b></a> ·
+  <a href="https://gigi74168.github.io/pav-/?tuto=express">🎓 Tutoriel express</a> ·
+  <a href="https://github.com/gigi74168/pav-/releases/tag/derniere">💾 Télécharger (Windows / macOS / Linux)</a>
+</p>
+
+<p align="center">
+  <a href="https://gigi74168.github.io/pav-/"><img src="docs/images/cortege.jpg" alt="Le cortège traverse la place de la République, vue 3D du jeu" width="100%"></a>
+</p>
+
+## 📸 Aperçu
+
+| | |
+|---|---|
+| ![Écran titre sur Paris en 3D](docs/images/titre.jpg) | ![Préparation d'une partie : mode, scénario, durée, difficulté](docs/images/preparation.jpg) |
+| **Écran titre** — Paris en 3D tourne derrière le menu | **Préparation** — mode, scénario, durée et difficulté |
+| ![La foule vue de près, pancartes et drapeaux](docs/images/foule.jpg) | ![Tutoriel interactif pas à pas](docs/images/tutoriel.jpg) |
+| **La foule de près** — 5 000 manifestants animés, pancartes, drapeaux | **Tutoriel guidé** — express (2 min) ou complet (5 min) |
+| ![Vue d'ensemble du Paris haussmannien](docs/images/vue.jpg) | ![Pavé sur téléphone : écran titre et partie en cours](docs/images/telephone.jpg) |
+| **Vue d'ensemble** — 70 000 immeubles générés, monuments, Seine | **Sur téléphone** — appli plein écran, commandes tactiles |
+
+## 🎮 Le jeu en bref
+
+Pavé simule une manifestation dans un mini-Paris stylisé, sans prendre parti, avec un peu d'humour :
+
+- **Solo Manifestants** : trace l'itinéraire, évite les goulets, sors des renforts du métro,
+  lance des fausses pistes, et garde l'opinion publique de ton côté.
+- **Solo Forces de l'ordre** : encadre le cortège, place barrages et réserves, choisis ta doctrine
+  sans faire exploser la tension.
+- **Duel à deux sur le même écran** (préparation secrète de chaque camp) et **Spectateur** IA contre IA.
+- **Opinion, tension et médias fictifs** qui commentent en direct, événements surprises, 3 scénarios,
+  parties de 5, 15 ou 25 minutes, 4 niveaux d'IA.
+- **Replay partageable par lien**, export vidéo avec musique procédurale, accessibilité (daltonien,
+  contraste élevé, taille du texte).
+
+## 📱 Installer l'appli sur téléphone
+
+Pavé est une **web app (PWA)** : pas de store, moins de 1 Mo, icône sur l'écran d'accueil, plein écran
+et jouable hors connexion après la première ouverture.
+
+- **iPhone / iPad** : ouvre <https://gigi74168.github.io/pav-/> dans **Safari** → bouton **Partager** ⬆︎ →
+  **« Sur l'écran d'accueil »** → **Ajouter**.
+- **Android** : ouvre le lien dans **Chrome** → menu **⋮** → **« Installer l'application »**
+  (ou le bouton **📲 Installer l'appli** dans le menu du jeu).
+- **Ordinateur** (Chrome / Edge) : icône **Installer** ⊕ dans la barre d'adresse.
+
+Sur téléphone, le jeu met la partie en pause quand tu changes d'appli, garde l'écran allumé
+pendant une partie, vibre légèrement sur les actions (Android) et s'adapte aux encoches
+et au mode paysage.
 
 ## ▶️ Jouer (sans rien compiler)
 
@@ -20,16 +67,15 @@ d'humour.
   [Releases](https://github.com/gigi74168/pav-/releases/tag/derniere), télécharge l'archive de ton
   système (`pave-windows-x86_64.zip`, `pave-macos-arm64.tar.gz`, `pave-linux-x86_64.tar.gz`…),
   dézippe et lance `pave` (`pave.exe` sous Windows) : ton navigateur s'ouvre directement sur le jeu.
-- **Installable** comme une appli (PWA) depuis le navigateur, jouable hors connexion ensuite.
 
 Le jeu a besoin de **WebGL2** (Firefox, Chrome, Edge, Safari 15+). Sinon, un message clair
 s'affiche.
 
 ## 📊 Budgets de performance
 
-| Budget | Cible | Mesure finale (étape 11) |
+| Budget | Cible | Mesure actuelle |
 |---|---|---|
-| Téléchargement initial (brotli) | < 5 Mo | **≈ 170 Ko** (wasm ≈ 122 Ko, colle web ≈ 25 Ko) |
+| Téléchargement initial (brotli) | < 5 Mo | **≈ 0,3 Mo** (wasm ≈ 142 Ko, colle web ≈ 43 Ko, icônes) |
 | Simulation, 5 000 agents | ≤ 4 ms/tick | **0,83 ms** (natif) · ~3,5 ms (wasm complet) |
 | Simulation, 10 000 agents | — | 1,9 ms (natif) |
 | Rendu, préparation CPU par image | — | ~0,1 ms pour 5 000 agents, qualité adaptative Auto/Bas/Moyen/Élevé |
@@ -99,6 +145,10 @@ Outils en ligne de commande :
 9. ✅ Replay partageable par lien, musique procédurale Web Audio API, export vidéo + Web Share
 10. ✅ Qualité adaptative (Auto / Bas / Moyen / Élevé), résolution dynamique, détection Wasm SIMD
 11. ✅ Campagne d'équilibrage headless IA vs IA, palette daltonien (Okabe-Ito), contraste élevé, texte redimensionnable
+
+Depuis : refonte visuelle (éclairage linéaire + tonemapping, foule animée détaillée, monuments),
+nouveaux menus (réglages au premier lancement, préparation, briefing, pause), tutoriel interactif
+et appli mobile installable (PWA iPhone / Android).
 
 ## 📄 Licence
 
